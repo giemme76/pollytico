@@ -21,7 +21,8 @@ from pollhub.crawler import REGISTRO_CRAWLER
 from pollhub.db.session import SessionLocal
 from pollhub.models.aggregate import Aggregate
 from pollhub.models.crawler_run import CrawlerRun
-from pollhub.models.party import Party
+from pollhub.models.election import Election, ElectionResult
+from pollhub.models.party import Coalition, Party
 from pollhub.models.poll import Poll, PollResult
 from pollhub.models.pollster import Pollster
 from pollhub.services.aggregation import PuntoSondaggio, calcola_aggregato_giornaliero
@@ -30,6 +31,7 @@ from pollhub.services.normalization import (
     carica_mappa_alias,
     normalizza_partito,
 )
+from pollhub.services.reliability import ConfrontoPartito, calcola_affidabilita_e_bias
 
 logger = logging.getLogger("pollhub.scheduler")
 
@@ -38,6 +40,11 @@ logger = logging.getLogger("pollhub.scheduler")
 # poche rilevazioni recenti. TODO: sostituire con una tabella di
 # statistiche pre-aggregate se le query diventano un collo di bottiglia.
 FINESTRA_STORICO_GIORNI = 400
+
+# Un sondaggio è considerato "l'ultima previsione prima del voto" solo se
+# rilevato entro questa finestra dall'elezione: sondaggi più vecchi non
+# sono un test equo dell'accuratezza dell'istituto.
+FINESTRA_GIORNI_PRE_ELEZIONE = 21
 
 
 def _apri_run(db: Session, tipo_job: str, pollster_id: int | None = None) -> CrawlerRun:
@@ -281,9 +288,96 @@ def job_ricalcola_aggregati(oggi: date | None = None) -> int:
         db.close()
 
 
-def job_ricalcola_affidabilita() -> None:
+def _confronti_per_elezione(db: Session, elezione: Election) -> dict[int, list[ConfrontoPartito]]:
+    """Per una singola elezione: prende l'ultimo sondaggio di ogni
+    istituto entro FINESTRA_GIORNI_PRE_ELEZIONE giorni prima del voto e
+    lo confronta col risultato reale, partito per partito. Restituisce
+    i confronti raggruppati per pollster_id."""
+    risultati_elezione = {
+        er.party_id: float(er.percentuale)
+        for er in db.query(ElectionResult).filter(ElectionResult.election_id == elezione.id)
+    }
+    if not risultati_elezione:
+        return {}
+
+    soglia_inizio = elezione.data - timedelta(days=FINESTRA_GIORNI_PRE_ELEZIONE)
+    candidati = (
+        db.query(Poll)
+        .filter(Poll.stato == "attivo")
+        .filter(Poll.data_rilevazione >= soglia_inizio)
+        .filter(Poll.data_rilevazione <= elezione.data)
+        .order_by(Poll.data_rilevazione.desc())
+        .all()
+    )
+
+    # Solo l'ULTIMO sondaggio di ciascun istituto prima del voto: grazie
+    # all'ORDER BY discendente, il primo che incontriamo per ogni
+    # pollster_id è già quello più recente.
+    ultimo_per_pollster: dict[int, Poll] = {}
+    for poll in candidati:
+        ultimo_per_pollster.setdefault(poll.pollster_id, poll)
+
+    confronti: dict[int, list[ConfrontoPartito]] = {}
+    for pollster_id, poll in ultimo_per_pollster.items():
+        for pr in poll.risultati:
+            if pr.party_id not in risultati_elezione:
+                continue
+            partito = db.get(Party, pr.party_id)
+            coalizione_sigla = None
+            if partito is not None and partito.coalizione_id is not None:
+                coalizione = db.get(Coalition, partito.coalizione_id)
+                coalizione_sigla = coalizione.sigla if coalizione else None
+            confronti.setdefault(pollster_id, []).append(
+                ConfrontoPartito(
+                    party_id=pr.party_id,
+                    coalizione_sigla=coalizione_sigla,
+                    percentuale_sondaggio=float(pr.percentuale),
+                    percentuale_reale=risultati_elezione[pr.party_id],
+                )
+            )
+    return confronti
+
+
+def job_ricalcola_affidabilita() -> int:
     """Ricalcola affidabilita/bias per ogni istituto.
 
-    TODO: delegare a services.reliability.ricalcola_affidabilita_istituti
+    Per ogni elezione presente in `elections`, confronta l'ultimo
+    sondaggio di ciascun istituto prima del voto con `election_results`,
+    poi aggrega tutti i confronti (su tutte le elezioni) per istituto e
+    ne deriva affidabilita/bias con `services.reliability`. Un istituto
+    senza alcun sondaggio a ridosso di un'elezione reale non viene
+    toccato (resta con l'affidabilita precedente, se presente).
     """
-    logger.info("Job settimanale: ricalcolo affidabilità istituti (da implementare)")
+    db = SessionLocal()
+    run = _apri_run(db, "reliability")
+    n_aggiornati = 0
+    try:
+        elezioni = db.query(Election).order_by(Election.data).all()
+
+        confronti_per_pollster: dict[int, list[ConfrontoPartito]] = {}
+        for elezione in elezioni:
+            for pollster_id, confronti in _confronti_per_elezione(db, elezione).items():
+                confronti_per_pollster.setdefault(pollster_id, []).extend(confronti)
+
+        for pollster_id, confronti in confronti_per_pollster.items():
+            affidabilita, bias = calcola_affidabilita_e_bias(confronti)
+            pollster = db.get(Pollster, pollster_id)
+            if pollster is None or affidabilita is None:
+                continue
+            pollster.affidabilita = affidabilita
+            pollster.bias = bias
+            db.add(pollster)
+            n_aggiornati += 1
+
+        db.commit()
+        messaggio = f"{n_aggiornati} istituti aggiornati su {len(elezioni)} elezioni analizzate"
+        _chiudi_run(db, run, stato="ok", messaggio=messaggio, n=n_aggiornati)
+        logger.info("Job settimanale: %s", messaggio)
+        return n_aggiornati
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        _chiudi_run(db, run, stato="errore", messaggio=str(exc))
+        logger.exception("Job settimanale: ricalcolo affidabilità fallito")
+        raise
+    finally:
+        db.close()

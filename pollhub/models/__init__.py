@@ -4,6 +4,7 @@ from .election import Election, ElectionResult
 from .party import Coalition, Party, PartyAlias
 from .poll import Poll, PollResult
 from .pollster import Pollster
+from .user import User
 
 __all__ = [
     "Aggregate",
@@ -16,4 +17,5 @@ __all__ = [
     "Poll",
     "PollResult",
     "Pollster",
+    "User",
 ]
