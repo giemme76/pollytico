@@ -230,11 +230,17 @@ CREATE TABLE IF NOT EXISTS alerts (
     CONSTRAINT fk_alerts_party FOREIGN KEY (party_id)
         REFERENCES parties (id) ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT fk_alerts_coalizione FOREIGN KEY (coalizione_id)
-        REFERENCES coalitions (id) ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT chk_alerts_target CHECK (
-        (party_id IS NOT NULL AND coalizione_id IS NULL) OR
-        (party_id IS NULL AND coalizione_id IS NOT NULL)
-    )
+        REFERENCES coalitions (id) ON DELETE CASCADE ON UPDATE CASCADE
+    -- NOTA: qui ci andrebbe un CHECK per garantire che sia valorizzato
+    -- ESATTAMENTE UNO tra party_id e coalizione_id (mai entrambi, mai
+    -- nessuno dei due). Non è definito a livello di schema perché
+    -- MariaDB (a differenza di MySQL vero) non permette un CHECK che
+    -- referenzia colonne usate anche in una FOREIGN KEY della stessa
+    -- tabella (errore 1901, note MDEV-25437 e correlate) — e la maggior
+    -- parte degli hosting "MySQL" su cPanel è in realtà MariaDB. Il
+    -- vincolo va quindi applicato lato applicazione, prima di ogni
+    -- INSERT/UPDATE su questa tabella (vedi TODO in services/alerts.py
+    -- quando quel modulo verrà implementato).
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 SET FOREIGN_KEY_CHECKS = 1;
