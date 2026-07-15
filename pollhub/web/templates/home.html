@@ -3,6 +3,42 @@
 {% block titolo %}Pollytico — Media nazionale dei sondaggi{% endblock %}
 {% block header_destra %}{{ dati.ultimo_aggiornamento }}{% endblock %}
 
+{% block extra_head %}
+<style>
+  /* Griglia card coalizioni: 2 colonne su mobile (come nel mockup),
+     più colonne quando c'è spazio. */
+  .ptc-coalizioni-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 22px; }
+  @media (min-width: 640px) {
+    .ptc-coalizioni-grid { grid-template-columns: repeat(4, 1fr); }
+  }
+
+  /* Grafico: su mobile resta leggermente più largo del contenitore con
+     scroll orizzontale (come nel mockup); da tablet in su si espande
+     fluido riempiendo la card, senza bisogno di scroll. */
+  .ptc-chart-svg { width: 560px; max-width: none; height: 260px; font-family: 'Inter', sans-serif; }
+  @media (min-width: 640px) {
+    .ptc-chart-svg { width: 100%; height: auto; }
+  }
+
+  /* Composizione coalizioni + affidabilità istituti: impilate su
+     mobile/tablet, affiancate su desktop dove c'è spazio orizzontale. */
+  @media (min-width: 1024px) {
+    .ptc-composizione-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
+    .ptc-composizione-wrap .ptc-affidabilita { margin-top: 0 !important; padding-top: 0 !important; border-top: none !important; }
+  }
+
+  /* Ultimi sondaggi: una colonna su mobile, più colonne quando c'è
+     spazio (le card hanno una larghezza minima per restare leggibili). */
+  .ptc-sondaggi-list { display: flex; flex-direction: column; gap: 10px; }
+  @media (min-width: 640px) {
+    .ptc-sondaggi-list { display: grid; grid-template-columns: repeat(2, 1fr); align-items: start; }
+  }
+  @media (min-width: 1024px) {
+    .ptc-sondaggi-list { grid-template-columns: repeat(3, 1fr); }
+  }
+</style>
+{% endblock %}
+
 {% block contenuto %}
 
 {% if not dati.ha_dati %}
@@ -36,7 +72,7 @@
   {% endfor %}
 </div>
 
-<section style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:22px;">
+<section class="ptc-coalizioni-grid">
   {% for c in dati.coalizioni %}
   <div style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:14px 14px 12px;">
     <div style="display:flex; align-items:center; gap:7px; margin-bottom:8px;">
@@ -57,7 +93,7 @@
   </div>
 
   <div style="overflow-x:auto;">
-    <svg viewBox="0 0 480 300" style="width:560px; max-width:none; height:260px; font-family:'Inter',sans-serif;">
+    <svg viewBox="0 0 480 300" class="ptc-chart-svg">
       {% for g in dati.linee_griglia %}
       <line x1="0" x2="400" y1="{{ g.y }}" y2="{{ g.y }}" stroke="rgba(26,26,26,0.08)" stroke-width="1"></line>
       <text x="0" y="{{ g.etichetta_y }}" font-size="11" fill="#8a8880">{{ g.etichetta }}</text>
@@ -79,38 +115,42 @@
 {% endif %}
 
 <section style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:18px 16px; margin-bottom:22px;">
-  <h2 style="font-family:'Source Serif 4',serif; font-size:16.5px; font-weight:600; margin:0 0 14px;">Composizione coalizioni</h2>
-  <div style="display:flex; flex-direction:column; gap:12px;">
-    {% for row in dati.composizione %}
+  <div class="ptc-composizione-wrap">
     <div>
-      <div style="display:flex; justify-content:space-between; font-size:12.5px; margin-bottom:5px;">
-        <span style="font-weight:600;">{{ row.nome }}</span>
-        <span style="color:#6b6a63;">{{ row.valore }}%</span>
-      </div>
-      <div style="height:7px; background:rgba(26,26,26,0.06); border-radius:4px; overflow:hidden;">
-        <div style="height:100%; width:{{ row.valore if row.valore|float <= 100 else 100 }}%; background:{{ row.colore }}; border-radius:4px;"></div>
+      <h2 style="font-family:'Source Serif 4',serif; font-size:16.5px; font-weight:600; margin:0 0 14px;">Composizione coalizioni</h2>
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        {% for row in dati.composizione %}
+        <div>
+          <div style="display:flex; justify-content:space-between; font-size:12.5px; margin-bottom:5px;">
+            <span style="font-weight:600;">{{ row.nome }}</span>
+            <span style="color:#6b6a63;">{{ row.valore }}%</span>
+          </div>
+          <div style="height:7px; background:rgba(26,26,26,0.06); border-radius:4px; overflow:hidden;">
+            <div style="height:100%; width:{{ row.valore if row.valore|float <= 100 else 100 }}%; background:{{ row.colore }}; border-radius:4px;"></div>
+          </div>
+        </div>
+        {% endfor %}
       </div>
     </div>
-    {% endfor %}
-  </div>
 
-  {% if dati.affidabilita %}
-  <div style="margin-top:18px; padding-top:16px; border-top:1px solid rgba(26,26,26,0.1);">
-    <h3 style="font-size:11.5px; font-weight:600; text-transform:uppercase; letter-spacing:0.02em; color:#8a8880; margin:0 0 8px;">Affidabilità istituti</h3>
-    {% for r in dati.affidabilita %}
-    <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; font-size:13px;">
-      <span>{{ r.nome }}</span>
-      <span style="font-size:11.5px; padding:2px 9px; border-radius:999px; background:{{ r.sfondo }}; color:{{ r.colore }}; font-weight:600;">{{ r.etichetta }}</span>
+    {% if dati.affidabilita %}
+    <div class="ptc-affidabilita" style="margin-top:18px; padding-top:16px; border-top:1px solid rgba(26,26,26,0.1);">
+      <h3 style="font-size:11.5px; font-weight:600; text-transform:uppercase; letter-spacing:0.02em; color:#8a8880; margin:0 0 8px;">Affidabilità istituti</h3>
+      {% for r in dati.affidabilita %}
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; font-size:13px;">
+        <span>{{ r.nome }}</span>
+        <span style="font-size:11.5px; padding:2px 9px; border-radius:999px; background:{{ r.sfondo }}; color:{{ r.colore }}; font-weight:600;">{{ r.etichetta }}</span>
+      </div>
+      {% endfor %}
     </div>
-    {% endfor %}
+    {% endif %}
   </div>
-  {% endif %}
 </section>
 
 <section style="margin-bottom:12px;">
   <h2 style="font-family:'Source Serif 4',serif; font-size:16.5px; font-weight:600; margin:0 0 12px;">Ultimi sondaggi</h2>
   {% if dati.sondaggi %}
-  <div style="display:flex; flex-direction:column; gap:10px;">
+  <div class="ptc-sondaggi-list">
     {% for poll in dati.sondaggi %}
     <div style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:13px 14px;">
       <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:9px;">

@@ -11,28 +11,91 @@
   body { margin: 0; background: #f6f4ef; font-family: 'Inter', system-ui, sans-serif; color: #1a1a1a; }
   ::selection { background: #1a1a1a; color: #f6f4ef; }
   a { text-decoration: none; color: inherit; }
+
+  /* Layout base: mobile-first, colonna singola a 480px (come nel
+     mockup originale). Le media query sotto allargano gradualmente il
+     contenitore e fanno passare le griglie a più colonne su
+     tablet/desktop, senza toccare la gerarchia visiva del design. */
+  .ptc-shell {
+    min-height: 100vh;
+    background: #f6f4ef;
+    max-width: 480px;
+    margin: 0 auto;
+    padding-bottom: 84px;
+    position: relative;
+  }
+  .ptc-header {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: rgba(246, 244, 239, 0.94);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 18px 12px;
+    border-bottom: 1px solid rgba(26, 26, 26, 0.1);
+  }
+  .ptc-main { padding: 20px 18px 0; }
+  .ptc-nav {
+    position: fixed;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 100%;
+    max-width: 480px;
+    background: rgba(246, 244, 239, 0.96);
+    backdrop-filter: blur(6px);
+    border-top: 1px solid rgba(26, 26, 26, 0.1);
+    display: flex;
+    padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
+  }
+  .ptc-nav a {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 4px 0;
+  }
+  .ptc-nav span:first-child { font-size: 17px; }
+  .ptc-nav span:last-child { font-size: 10px; }
+
+  /* Tablet: il contenitore si allarga, il resto (card, testi) segue
+     naturalmente perché non è mai stato vincolato in px fissi. */
+  @media (min-width: 640px) {
+    .ptc-shell, .ptc-nav { max-width: 720px; }
+    .ptc-header, .ptc-main { padding-left: 28px; padding-right: 28px; }
+  }
+
+  /* Desktop: ancora più respiro, testi leggermente più grandi. */
+  @media (min-width: 1024px) {
+    .ptc-shell, .ptc-nav { max-width: 1040px; }
+    .ptc-header, .ptc-main { padding-left: 40px; padding-right: 40px; }
+    .ptc-main { padding-top: 28px; }
+  }
 </style>
 {% block extra_head %}{% endblock %}
 </head>
 <body>
-<div style="min-height:100vh; background:#f6f4ef; font-family:'Inter',system-ui,sans-serif; color:#1a1a1a; max-width:480px; margin:0 auto; padding-bottom:84px; position:relative;">
+<div class="ptc-shell">
 
-  <header style="position:sticky; top:0; z-index:5; background:rgba(246,244,239,0.94); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:space-between; padding:16px 18px 12px; border-bottom:1px solid rgba(26,26,26,0.1);">
+  <header class="ptc-header">
     <a href="{{ request.url_for('home') }}" style="display:flex; align-items:center;">
       <img src="{{ request.url_for('static', path='pollytico-logo.png') }}" alt="Pollytico" style="height:27px; width:auto; display:block;">
     </a>
     <span style="font-size:11.5px; color:#8a8880;">{% block header_destra %}{% endblock %}</span>
   </header>
 
-  <main style="padding:20px 18px 0;">
+  <main class="ptc-main">
     {% block contenuto %}{% endblock %}
   </main>
 
-  <nav style="position:fixed; bottom:0; left:50%; transform:translateX(-50%); width:100%; max-width:480px; background:rgba(246,244,239,0.96); backdrop-filter:blur(6px); border-top:1px solid rgba(26,26,26,0.1); display:flex; padding:8px 6px calc(8px + env(safe-area-inset-bottom));">
+  <nav class="ptc-nav">
     {% for voce in voci_nav %}
-    <a href="{{ voce.href }}" style="flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; color:{{ voce.colore }}; padding:4px 0;">
-      <span style="font-size:17px;">{{ voce.icona }}</span>
-      <span style="font-size:10px; font-weight:{{ voce.peso }};">{{ voce.etichetta }}</span>
+    <a href="{{ voce.href }}" style="color:{{ voce.colore }};">
+      <span>{{ voce.icona }}</span>
+      <span style="font-weight:{{ voce.peso }};">{{ voce.etichetta }}</span>
     </a>
     {% endfor %}
   </nav>
