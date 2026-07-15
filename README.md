@@ -12,7 +12,7 @@ pollhub/
 ├── crawler/      # un modulo per istituto (swg.py, ipsos.py, ...), conformi a crawler/base.py
 ├── services/     # normalizzazione, aggregazione, statistiche, simulatore, affidabilità, commenti AI
 ├── api/          # router FastAPI (REST, sez. 8 del documento requisiti) + autenticazione
-├── web/          # pagine HTML (Jinja2 + Bootstrap 5 + Chart.js), sostituibile da React in futuro
+├── web/          # pagine HTML (Jinja2, design editoriale proprietario, SVG a mano), sostituibile da React in futuro
 ├── scheduler/    # job schedulati (orario/notturno/settimanale)
 ├── models/       # modelli SQLAlchemy (rispecchiano schema.sql)
 └── db/           # sessione DB
@@ -44,8 +44,12 @@ passenger_wsgi.py      # adapter ASGI->WSGI per il deploy su cPanel/Passenger
   sostituibile quando la riforma in discussione in Parlamento diventerà legge.
 - **Autenticazione admin**: login JWT, ruoli `admin`/`editor`, endpoint di gestione
   sondaggi protetti per ruolo.
-- **Dashboard Home**: media nazionale, trend a 180 giorni, coalizioni, ultimi sondaggi —
-  gestisce esplicitamente lo stato "nessun dato ancora" invece di andare in errore.
+- **Dashboard Home**: layout editoriale mobile-first (serif + sans, sfondo `#f6f4ef`,
+  card 480px), media nazionale per coalizione con delta vs 30gg, grafico di andamento
+  a SVG disegnato a mano (coordinate calcolate lato Python, non Chart.js), composizione
+  coalizioni, affidabilità istituti, ultimi sondaggi — toggle 30/90/180gg via query
+  string (`?range=`), gestisce esplicitamente lo stato "nessun dato ancora" invece di
+  andare in errore.
 
 ## Avvio locale (Docker)
 

@@ -5,13 +5,19 @@ del documento requisiti: /api/polls, /api/poll/{id}, /api/aggregate,
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from pollhub.web.routes import router as web_router
 
 from . import admin, auth, parties, pollsters, polls, trends
 
 app = FastAPI(title="PollHub Italia API", version="0.1.0")
+
+_DIR_STATIC = Path(__file__).resolve().parent.parent / "web" / "static"
+app.mount("/static", StaticFiles(directory=str(_DIR_STATIC)), name="static")
 
 app.include_router(web_router, tags=["web"])
 app.include_router(polls.router, prefix="/api", tags=["polls"])

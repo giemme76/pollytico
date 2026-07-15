@@ -1,129 +1,138 @@
 {% extends "base.html" %}
 
-{% block titolo %}PollHub Italia — Media sondaggi{% endblock %}
+{% block titolo %}Pollytico — Media nazionale dei sondaggi{% endblock %}
+{% block header_destra %}{{ dati.ultimo_aggiornamento }}{% endblock %}
 
 {% block contenuto %}
 
 {% if not dati.ha_dati %}
-<div class="alert alert-info">
-    <strong>Ancora nessun dato disponibile.</strong>
+
+<div style="margin-bottom:20px;">
+  <h1 style="font-family:'Source Serif 4',serif; font-size:25px; font-weight:600; margin:0 0 6px; letter-spacing:-0.01em; line-height:1.15;">Media nazionale dei sondaggi</h1>
+  <p style="margin:0; color:#6b6a63; font-size:13.5px;">Ancora nessun dato disponibile</p>
+</div>
+
+<section style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:18px 16px;">
+  <p style="margin:0 0 8px; font-size:13.5px; font-weight:600;">I dati arriveranno a breve.</p>
+  <p style="margin:0; font-size:13px; color:#6b6a63; line-height:1.5;">
     I crawler e il ricalcolo degli aggregati girano automaticamente via cron
     (orario per i sondaggi, notturno per gli aggregati): se li hai appena
     impostati, torna a controllare tra qualche ora. Puoi verificare che i
     job stiano girando dal log crawler nell'area admin
     (<code>/api/admin/crawler-log</code>, richiede login).
-</div>
+  </p>
+</section>
+
 {% else %}
 
-<p class="text-muted small mb-4">
-    Media nazionale aggiornata al {{ dati.ultima_data.strftime('%d/%m/%Y') }}
-    &middot; {{ dati.n_sondaggi_12_mesi }} sondaggi negli ultimi 12 mesi
-</p>
+<div style="margin-bottom:20px;">
+  <h1 style="font-family:'Source Serif 4',serif; font-size:25px; font-weight:600; margin:0 0 6px; letter-spacing:-0.01em; line-height:1.15;">Media nazionale dei sondaggi</h1>
+  <p style="margin:0; color:#6b6a63; font-size:13.5px;">Media pesata di {{ dati.numero_sondaggi }} sondaggi &middot; ultimi {{ dati.giorni_range }}gg</p>
+</div>
 
-<div class="row g-3 mb-4">
-    {% for p in dati.partiti[:4] %}
-    <div class="col-6 col-md-3">
-        <div class="card card-metrica p-3">
-            <div class="etichetta">{{ p.nome }}</div>
-            <div class="valore">{{ '%.1f'|format(p.media_pesata) if p.media_pesata is not none else '—' }}%</div>
-            {% if p.trend7 is not none %}
-                {% if p.trend7 > 0.05 %}
-                    <div class="small text-success">&#8599; +{{ '%.1f'|format(p.trend7) }} (7gg)</div>
-                {% elif p.trend7 < -0.05 %}
-                    <div class="small text-danger">&#8600; {{ '%.1f'|format(p.trend7) }} (7gg)</div>
-                {% else %}
-                    <div class="small text-muted">&#8212; stabile</div>
-                {% endif %}
-            {% endif %}
-        </div>
+<div style="display:flex; gap:8px; margin-bottom:18px;">
+  {% for r in dati.range_opzioni %}
+  <a href="?range={{ r.giorni }}" style="flex:1; text-align:center; border:1px solid rgba(26,26,26,0.15); background:{{ r.sfondo }}; color:{{ r.colore }}; font-family:inherit; font-size:13px; font-weight:600; padding:8px 0; border-radius:999px;">{{ r.etichetta }}</a>
+  {% endfor %}
+</div>
+
+<section style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:22px;">
+  {% for c in dati.coalizioni %}
+  <div style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:14px 14px 12px;">
+    <div style="display:flex; align-items:center; gap:7px; margin-bottom:8px;">
+      <span style="width:8px; height:8px; border-radius:50%; background:{{ c.colore }}; flex:none;"></span>
+      <span style="font-size:11px; font-weight:600; color:#4d4c46; text-transform:uppercase; letter-spacing:0.02em;">{{ c.nome }}</span>
+    </div>
+    <div style="font-family:'Source Serif 4',serif; font-size:26px; font-weight:600; line-height:1;">{{ c.valore }}<span style="font-size:14px; color:#8a8880;">%</span></div>
+    <div style="font-size:12px; margin-top:6px; color:{{ c.delta_colore }};">{{ c.delta_etichetta }}</div>
+  </div>
+  {% endfor %}
+</section>
+
+{% if dati.percorsi %}
+<section style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:18px 16px 14px; margin-bottom:22px;">
+  <div style="margin-bottom:14px;">
+    <h2 style="font-family:'Source Serif 4',serif; font-size:16.5px; font-weight:600; margin:0 0 3px;">Andamento, {{ dati.giorni_range }} giorni</h2>
+    <span style="font-size:11.5px; color:#8a8880;">decadimento esponenziale sulla recency</span>
+  </div>
+
+  <div style="overflow-x:auto;">
+    <svg viewBox="0 0 480 300" style="width:560px; max-width:none; height:260px; font-family:'Inter',sans-serif;">
+      {% for g in dati.linee_griglia %}
+      <line x1="0" x2="400" y1="{{ g.y }}" y2="{{ g.y }}" stroke="rgba(26,26,26,0.08)" stroke-width="1"></line>
+      <text x="0" y="{{ g.etichetta_y }}" font-size="11" fill="#8a8880">{{ g.etichetta }}</text>
+      {% endfor %}
+
+      {% for cp in dati.percorsi %}
+      <path d="{{ cp.d }}" fill="none" stroke="{{ cp.colore }}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path>
+      <circle cx="{{ cp.ultimo_x }}" cy="{{ cp.ultimo_y }}" r="3.5" fill="{{ cp.colore }}"></circle>
+      <text x="{{ cp.etichetta_x }}" y="{{ cp.etichetta_y }}" font-size="12.5" font-weight="600" fill="{{ cp.colore }}">{{ cp.nome }}</text>
+      <text x="{{ cp.etichetta_x }}" y="{{ cp.valore_y }}" font-size="11.5" fill="#6b6a63">{{ cp.valore_etichetta }}</text>
+      {% endfor %}
+
+      {% for x in dati.etichette_x %}
+      <text x="{{ x.pos }}" y="294" font-size="11" fill="#8a8880" text-anchor="middle">{{ x.etichetta }}</text>
+      {% endfor %}
+    </svg>
+  </div>
+</section>
+{% endif %}
+
+<section style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:18px 16px; margin-bottom:22px;">
+  <h2 style="font-family:'Source Serif 4',serif; font-size:16.5px; font-weight:600; margin:0 0 14px;">Composizione coalizioni</h2>
+  <div style="display:flex; flex-direction:column; gap:12px;">
+    {% for row in dati.composizione %}
+    <div>
+      <div style="display:flex; justify-content:space-between; font-size:12.5px; margin-bottom:5px;">
+        <span style="font-weight:600;">{{ row.nome }}</span>
+        <span style="color:#6b6a63;">{{ row.valore }}%</span>
+      </div>
+      <div style="height:7px; background:rgba(26,26,26,0.06); border-radius:4px; overflow:hidden;">
+        <div style="height:100%; width:{{ row.valore if row.valore|float <= 100 else 100 }}%; background:{{ row.colore }}; border-radius:4px;"></div>
+      </div>
     </div>
     {% endfor %}
-</div>
+  </div>
 
-<div class="card card-metrica p-3 mb-4">
-    <div class="etichetta mb-2">Andamento (ultimi 180 giorni)</div>
-    <div style="position: relative; height: 260px;">
-        <canvas id="grafico-trend"></canvas>
+  {% if dati.affidabilita %}
+  <div style="margin-top:18px; padding-top:16px; border-top:1px solid rgba(26,26,26,0.1);">
+    <h3 style="font-size:11.5px; font-weight:600; text-transform:uppercase; letter-spacing:0.02em; color:#8a8880; margin:0 0 8px;">Affidabilità istituti</h3>
+    {% for r in dati.affidabilita %}
+    <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; font-size:13px;">
+      <span>{{ r.nome }}</span>
+      <span style="font-size:11.5px; padding:2px 9px; border-radius:999px; background:{{ r.sfondo }}; color:{{ r.colore }}; font-weight:600;">{{ r.etichetta }}</span>
     </div>
-</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
 
-<div class="row g-3">
-    <div class="col-md-7">
-        <div class="card card-metrica p-3 h-100">
-            <div class="etichetta mb-2">Ultimi sondaggi</div>
-            {% if dati.ultimi_sondaggi %}
-            <table class="table table-sm mb-0">
-                <tbody>
-                {% for s in dati.ultimi_sondaggi %}
-                    <tr>
-                        <td class="fw-medium">{{ s.pollster_nome }}</td>
-                        <td class="text-muted">{{ s.data_rilevazione.strftime('%d/%m/%Y') }}</td>
-                        <td class="text-muted text-end">{{ s.campione or '—' }} casi</td>
-                    </tr>
-                {% endfor %}
-                </tbody>
-            </table>
-            {% else %}
-            <p class="text-muted small mb-0">Nessun sondaggio ancora importato.</p>
-            {% endif %}
+<section style="margin-bottom:12px;">
+  <h2 style="font-family:'Source Serif 4',serif; font-size:16.5px; font-weight:600; margin:0 0 12px;">Ultimi sondaggi</h2>
+  {% if dati.sondaggi %}
+  <div style="display:flex; flex-direction:column; gap:10px;">
+    {% for poll in dati.sondaggi %}
+    <div style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:13px 14px;">
+      <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:9px;">
+        <span style="font-weight:700; font-size:14px;">{{ poll.istituto }}</span>
+        <span style="font-size:12px; color:#8a8880;">{{ poll.data }}</span>
+      </div>
+      <div style="font-size:12px; color:#6b6a63; margin-bottom:10px;">per {{ poll.committente }}</div>
+      <div style="display:grid; grid-template-columns:repeat({{ poll.righe|length }}, 1fr); gap:8px;">
+        {% for v in poll.righe %}
+        <div style="text-align:center; background:#f6f4ef; border-radius:7px; padding:6px 4px;">
+          <div style="font-size:10px; color:#8a8880; font-weight:600; margin-bottom:2px;">{{ v.etichetta }}</div>
+          <div style="font-size:13.5px; font-weight:700; font-variant-numeric:tabular-nums;">{{ v.valore }}</div>
         </div>
+        {% endfor %}
+      </div>
     </div>
-    <div class="col-md-5">
-        <div class="card card-metrica p-3 h-100">
-            <div class="etichetta mb-2">Coalizioni</div>
-            {% if dati.coalizioni %}
-                {% for c in dati.coalizioni %}
-                <div class="mb-2">
-                    <div class="d-flex justify-content-between small mb-1">
-                        <span>{{ c.nome }}</span>
-                        <span class="fw-medium">{{ '%.1f'|format(c.totale) }}%</span>
-                    </div>
-                    <div class="barra-coalizione">
-                        <div style="width: {{ c.totale if c.totale <= 100 else 100 }}%; background: {{ c.colore or '#888' }};"></div>
-                    </div>
-                </div>
-                {% endfor %}
-            {% else %}
-            <p class="text-muted small mb-0">Nessun dato di coalizione disponibile.</p>
-            {% endif %}
-        </div>
-    </div>
-</div>
-
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
-<script>
-const serieTrend = {{ serie_trend_json | safe }};
-const ctx = document.getElementById('grafico-trend');
-if (ctx) {
-    const colori = {{ colori_partiti_json | safe }};
-    const datasets = Object.keys(serieTrend).map(function (sigla) {
-        return {
-            label: sigla,
-            data: serieTrend[sigla].map(function (p) { return { x: p.data, y: p.valore }; }),
-            borderColor: colori[sigla] || '#888',
-            backgroundColor: 'transparent',
-            borderWidth: 2,
-            pointRadius: 0,
-            tension: 0.3
-        };
-    });
-    new Chart(ctx, {
-        type: 'line',
-        data: { datasets: datasets },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            parsing: false,
-            scales: {
-                x: { type: 'time', time: { unit: 'month' } },
-                y: { ticks: { callback: function (v) { return v + '%'; } } }
-            },
-            plugins: { legend: { position: 'bottom' } }
-        }
-    });
-}
-</script>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p style="font-size:13px; color:#6b6a63; margin:0;">Nessun sondaggio ancora importato.</p>
+  {% endif %}
+</section>
 
 {% endif %}
 {% endblock %}
