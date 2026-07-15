@@ -472,9 +472,16 @@ def carica_dashboard(db: Session, giorni_range: int = GIORNI_RANGE_DEFAULT) -> D
     range_opzioni = _opzioni_range(giorni_range)
 
     ultima_data = db.query(func.max(Aggregate.data)).scalar()
-    if ultima_data is None:
-        # Nessun aggregato ancora calcolato (es. cron appena impostati):
-        # la pagina deve mostrare uno stato vuoto, non andare in errore.
+    coalizioni = _coalizioni_riepilogo(db, ultima_data) if ultima_data is not None else []
+
+    if ultima_data is None or not coalizioni:
+        # Nessun aggregato ancora calcolato, oppure il job notturno gira
+        # ma non ha ancora sondaggi da aggregare (riga presente in
+        # `aggregate` con media_pesata NULL per ogni partito, es. cron
+        # appena impostati o crawler che non trova ancora nulla): in
+        # entrambi i casi la pagina deve mostrare lo stato vuoto invece
+        # di sezioni a metà (card coalizioni assenti, grafico assente)
+        # senza spiegazione.
         return DatiDashboard(
             ha_dati=False,
             ultimo_aggiornamento="—",
@@ -483,7 +490,6 @@ def carica_dashboard(db: Session, giorni_range: int = GIORNI_RANGE_DEFAULT) -> D
             range_opzioni=range_opzioni,
         )
 
-    coalizioni = _coalizioni_riepilogo(db, ultima_data)
     mappa_colore = {c.nome: c.colore for c in coalizioni}
     percorsi, linee_griglia, etichette_x = _grafico_coalizioni(
         db, ultima_data, giorni_range, mappa_colore
