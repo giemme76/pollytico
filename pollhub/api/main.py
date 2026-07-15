@@ -7,10 +7,13 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 
+from pollhub.web.routes import router as web_router
+
 from . import admin, auth, parties, pollsters, polls, trends
 
 app = FastAPI(title="PollHub Italia API", version="0.1.0")
 
+app.include_router(web_router, tags=["web"])
 app.include_router(polls.router, prefix="/api", tags=["polls"])
 app.include_router(parties.router, prefix="/api", tags=["parties"])
 app.include_router(pollsters.router, prefix="/api", tags=["pollsters"])

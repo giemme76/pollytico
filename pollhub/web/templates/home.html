@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+
+{% block titolo %}PollHub Italia — Media sondaggi{% endblock %}
+
+{% block contenuto %}
+
+{% if not dati.ha_dati %}
+<div class="alert alert-info">
+    <strong>Ancora nessun dato disponibile.</strong>
+    I crawler e il ricalcolo degli aggregati girano automaticamente via cron
+    (orario per i sondaggi, notturno per gli aggregati): se li hai appena
+    impostati, torna a controllare tra qualche ora. Puoi verificare che i
+    job stiano girando dal log crawler nell'area admin
+    (<code>/api/admin/crawler-log</code>, richiede login).
+</div>
+{% else %}
+
+<p class="text-muted small mb-4">
+    Media nazionale aggiornata al {{ dati.ultima_data.strftime('%d/%m/%Y') }}
+    &middot; {{ dati.n_sondaggi_12_mesi }} sondaggi negli ultimi 12 mesi
+</p>
+
+<div class="row g-3 mb-4">
+    {% for p in dati.partiti[:4] %}
+    <div class="col-6 col-md-3">
+        <div class="card card-metrica p-3">
+            <div class="etichetta">{{ p.nome }}</div>
+            <div class="valore">{{ '%.1f'|format(p.media_pesata) if p.media_pesata is not none else '—' }}%</div>
+            {% if p.trend7 is not none %}
+                {% if p.trend7 > 0.05 %}
+                    <div class="small text-success">&#8599; +{{ '%.1f'|format(p.trend7) }} (7gg)</div>
+                {% elif p.trend7 < -0.05 %}
+                    <div class="small text-danger">&#8600; {{ '%.1f'|format(p.trend7) }} (7gg)</div>
+                {% else %}
+                    <div class="small text-muted">&#8212; stabile</div>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="card card-metrica p-3 mb-4">
+    <div class="etichetta mb-2">Andamento (ultimi 180 giorni)</div>
+    <div style="position: relative; height: 260px;">
+        <canvas id="grafico-trend"></canvas>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-md-7">
+        <div class="card card-metrica p-3 h-100">
+            <div class="etichetta mb-2">Ultimi sondaggi</div>
+            {% if dati.ultimi_sondaggi %}
+            <table class="table table-sm mb-0">
+                <tbody>
+                {% for s in dati.ultimi_sondaggi %}
+                    <tr>
+                        <td class="fw-medium">{{ s.pollster_nome }}</td>
+                        <td class="text-muted">{{ s.data_rilevazione.strftime('%d/%m/%Y') }}</td>
+                        <td class="text-muted text-end">{{ s.campione or '—' }} casi</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p class="text-muted small mb-0">Nessun sondaggio ancora importato.</p>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-md-5">
+        <div class="card card-metrica p-3 h-100">
+            <div class="etichetta mb-2">Coalizioni</div>
+            {% if dati.coalizioni %}
+                {% for c in dati.coalizioni %}
+                <div class="mb-2">
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span>{{ c.nome }}</span>
+                        <span class="fw-medium">{{ '%.1f'|format(c.totale) }}%</span>
+                    </div>
+                    <div class="barra-coalizione">
+                        <div style="width: {{ c.totale if c.totale <= 100 else 100 }}%; background: {{ c.colore or '#888' }};"></div>
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+            <p class="text-muted small mb-0">Nessun dato di coalizione disponibile.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+<script>
+const serieTrend = {{ serie_trend_json | safe }};
+const ctx = document.getElementById('grafico-trend');
+if (ctx) {
+    const colori = {{ colori_partiti_json | safe }};
+    const datasets = Object.keys(serieTrend).map(function (sigla) {
+        return {
+            label: sigla,
+            data: serieTrend[sigla].map(function (p) { return { x: p.data, y: p.valore }; }),
+            borderColor: colori[sigla] || '#888',
+            backgroundColor: 'transparent',
+            borderWidth: 2,
+            pointRadius: 0,
+            tension: 0.3
+        };
+    });
+    new Chart(ctx, {
+        type: 'line',
+        data: { datasets: datasets },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            parsing: false,
+            scales: {
+                x: { type: 'time', time: { unit: 'month' } },
+                y: { ticks: { callback: function (v) { return v + '%'; } } }
+            },
+            plugins: { legend: { position: 'bottom' } }
+        }
+    });
+}
+</script>
+
+{% endif %}
+{% endblock %}
