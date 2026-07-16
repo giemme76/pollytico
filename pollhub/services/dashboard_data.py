@@ -128,10 +128,18 @@ class EtichettaX:
 
 
 @dataclass
+class RigaPartito:
+    sigla: str
+    valore: str
+    colore: str
+
+
+@dataclass
 class RigaComposizione:
     nome: str
     valore: str
     colore: str
+    partiti: list[RigaPartito] = field(default_factory=list)
 
 
 @dataclass
@@ -205,6 +213,46 @@ def _totale_coalizioni_a_data(db: Session, data_riferimento: date) -> dict[str, 
             continue
         totali[nome_coalizione] = totali.get(nome_coalizione, 0.0) + float(media_pesata)
     return totali
+
+
+def _partiti_per_coalizione_a_data(
+    db: Session, data_riferimento: date
+) -> dict[str, list[RigaPartito]]:
+    """Dettaglio dei singoli partiti dietro ciascuna riga di
+    'Composizione coalizioni': stessa data e stesse tabelle di
+    `_totale_coalizioni_a_data`, ma senza sommare per coalizione, per
+    poter mostrare il contributo di ogni partito (richiesta esplicita
+    dell'utente dopo aver chiesto perché il CDX in dashboard sembrava
+    un blocco unico invece dei 5 partiti che lo compongono)."""
+    righe = (
+        db.query(
+            Aggregate.media_pesata,
+            Party.sigla,
+            Party.colore,
+            Coalition.nome,
+            Coalition.colore,
+        )
+        .join(Party, Aggregate.party_id == Party.id)
+        .join(Coalition, Party.coalizione_id == Coalition.id)
+        .filter(Aggregate.data == data_riferimento)
+        .filter(Party.attivo.is_(True))
+        .filter(Coalition.attivo.is_(True))
+        .all()
+    )
+    per_coalizione: dict[str, list[RigaPartito]] = {}
+    for media_pesata, sigla_partito, colore_partito, nome_coalizione, colore_coalizione in righe:
+        if media_pesata is None:
+            continue
+        per_coalizione.setdefault(nome_coalizione, []).append(
+            RigaPartito(
+                sigla=sigla_partito,
+                valore=f"{float(media_pesata):.1f}",
+                colore=colore_partito or colore_coalizione or "#888888",
+            )
+        )
+    for lista in per_coalizione.values():
+        lista.sort(key=lambda r: float(r.valore), reverse=True)
+    return per_coalizione
 
 
 def _data_piu_vicina(db: Session, target: date) -> date | None:
@@ -532,8 +580,15 @@ def carica_dashboard(db: Session, giorni_range: int = GIORNI_RANGE_DEFAULT) -> D
     percorsi, linee_griglia, etichette_x, andamento_insufficiente = _grafico_coalizioni(
         db, ultima_data, giorni_range, mappa_colore
     )
+    partiti_per_coalizione = _partiti_per_coalizione_a_data(db, ultima_data)
     composizione = [
-        RigaComposizione(nome=c.nome, valore=c.valore, colore=c.colore) for c in coalizioni
+        RigaComposizione(
+            nome=c.nome,
+            valore=c.valore,
+            colore=c.colore,
+            partiti=partiti_per_coalizione.get(c.nome, []),
+        )
+        for c in coalizioni
     ]
 
     return DatiDashboard(

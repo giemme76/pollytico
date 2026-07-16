@@ -148,6 +148,15 @@
           <div style="height:7px; background:rgba(26,26,26,0.06); border-radius:4px; overflow:hidden;">
             <div style="height:100%; width:{{ row.valore if row.valore|float <= 100 else 100 }}%; background:{{ row.colore }}; border-radius:4px;"></div>
           </div>
+          {% if row.partiti %}
+          <div style="display:flex; flex-wrap:wrap; gap:4px 10px; margin-top:6px;">
+            {% for p in row.partiti %}
+            <span style="font-size:11px; color:#6b6a63;">
+              <span style="font-weight:600; color:{{ p.colore }};">{{ p.sigla }}</span> {{ p.valore }}%
+            </span>
+            {% endfor %}
+          </div>
+          {% endif %}
         </div>
         {% endfor %}
       </div>
