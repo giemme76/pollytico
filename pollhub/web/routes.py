@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from pollhub.db.session import get_db
 from pollhub.services.dashboard_data import GIORNI_RANGE_DEFAULT, carica_dashboard
+from pollhub.services.parties_data import carica_partiti
 from pollhub.services.polls_data import PER_PAGINA, carica_sondaggi
 
 router = APIRouter()
@@ -30,7 +31,7 @@ templates = Jinja2Templates(directory=str(_DIR_TEMPLATES))
 _VOCI_NAV = [
     ("⌂", "Home", "home", "home"),
     ("≣", "Sondaggi", "sondaggi", "sondaggi"),
-    ("◐", "Partiti", "partiti", None),
+    ("◐", "Partiti", "partiti", "partiti"),
     ("▦", "Istituti", "istituti", None),
     ("⎘", "Simulatore", "simulatore", None),
 ]
@@ -81,5 +82,19 @@ def sondaggi(
         {
             "dati": dati,
             "voci_nav": _voci_nav(request, "sondaggi"),
+        },
+    )
+
+
+@router.get("/partiti", name="partiti")
+def partiti(request: Request, db: Session = Depends(get_db)):
+    dati = carica_partiti(db)
+
+    return templates.TemplateResponse(
+        request,
+        "partiti.html",
+        {
+            "dati": dati,
+            "voci_nav": _voci_nav(request, "partiti"),
         },
     )

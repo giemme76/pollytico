@@ -28,6 +28,11 @@ from pollhub.models.poll import Poll, PollResult
 from pollhub.models.pollster import Pollster
 from pollhub.services.formatting import etichetta_breve_coalizione as _etichetta_breve_coalizione
 from pollhub.services.formatting import formatta_data_breve as _formatta_data_breve
+from pollhub.services.trend_helpers import COLORE_MUTO as _COLORE_MUTO
+from pollhub.services.trend_helpers import COLORE_NEGATIVO as _COLORE_NEGATIVO
+from pollhub.services.trend_helpers import COLORE_POSITIVO as _COLORE_POSITIVO
+from pollhub.services.trend_helpers import data_piu_vicina as _data_piu_vicina
+from pollhub.services.trend_helpers import delta_etichetta_colore as _delta_etichetta_colore
 
 # Finestre temporali selezionabili dal toggle "30gg / 90gg / 180gg".
 GIORNI_RANGE_VALIDI = (30, 90, 180)
@@ -38,10 +43,6 @@ GIORNI_RANGE_DEFAULT = 180
 _COLORE_RANGE_ATTIVO_SFONDO = "#1a1a1a"
 _COLORE_RANGE_ATTIVO_TESTO = "#f6f4ef"
 _COLORE_RANGE_INATTIVO = "#6b6a63"
-_COLORE_MUTO = "#8a8880"
-_COLORE_POSITIVO = "#1f7a4c"
-_COLORE_NEGATIVO = "#a3402f"
-
 # Coordinate dell'area del grafico SVG: identiche al mockup
 # (viewBox 0 0 480 300, area utile chartX0..chartX1 / chartY0..chartY1).
 _CHART_X0, _CHART_X1 = 0.0, 400.0
@@ -228,30 +229,6 @@ def _partiti_per_coalizione_a_data(
     for lista in per_coalizione.values():
         lista.sort(key=lambda r: float(r.valore), reverse=True)
     return per_coalizione
-
-
-def _data_piu_vicina(db: Session, target: date) -> date | None:
-    """Ultima data <= target per cui esiste almeno un aggregato: la
-    serie giornaliera può avere buchi (weekend, crawler fermo, ecc.),
-    quindi il confronto "30gg fa" usa la data disponibile più vicina
-    invece di assumere che esista un aggregato esatto per quel giorno."""
-    riga = (
-        db.query(Aggregate.data)
-        .filter(Aggregate.data <= target)
-        .order_by(Aggregate.data.desc())
-        .first()
-    )
-    return riga[0] if riga else None
-
-
-def _delta_etichetta_colore(delta: float | None) -> tuple[str, str]:
-    if delta is None:
-        return "— n/d", _COLORE_MUTO
-    if delta > 0.05:
-        return f"▲ {delta:.1f} vs 30gg", _COLORE_POSITIVO
-    if delta < -0.05:
-        return f"▼ {abs(delta):.1f} vs 30gg", _COLORE_NEGATIVO
-    return "— stabile", _COLORE_MUTO
 
 
 def _coalizioni_riepilogo(db: Session, ultima_data: date) -> list[CoalizioneRiepilogo]:

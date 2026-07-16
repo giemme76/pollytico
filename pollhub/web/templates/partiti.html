@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block titolo %}Pollytico — Partiti{% endblock %}
+{% block header_destra %}{{ dati.ultimo_aggiornamento }}{% endblock %}
+
+{% block contenuto %}
+
+{% if not dati.ha_dati %}
+
+<div style="margin-bottom:20px;">
+  <h1 style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; margin:0 0 6px;">Partiti</h1>
+  <p style="margin:0; color:#6b6a63; font-size:13.5px;">Ancora nessun dato disponibile</p>
+</div>
+
+{% else %}
+
+<div style="margin-bottom:20px;">
+  <h1 style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; margin:0 0 6px;">Partiti</h1>
+  <p style="margin:0; color:#6b6a63; font-size:13.5px;">Media pesata attuale per singolo partito, raggruppati per coalizione</p>
+</div>
+
+{% for gruppo in dati.gruppi %}
+<section style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:16px 16px 6px; margin-bottom:16px;">
+  <div style="display:flex; align-items:center; gap:7px; margin-bottom:14px;">
+    <span style="width:9px; height:9px; border-radius:50%; background:{{ gruppo.colore }}; flex:none;"></span>
+    <h2 style="font-family:'Source Serif 4',serif; font-size:15.5px; font-weight:600; margin:0;">{{ gruppo.nome }}</h2>
+  </div>
+
+  {% for p in gruppo.partiti %}
+  <div style="margin-bottom:14px;">
+    <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:5px;">
+      <span>
+        <span style="font-weight:700; font-size:13.5px; color:{{ p.colore }};">{{ p.sigla }}</span>
+        <span style="font-size:12px; color:#8a8880; margin-left:6px;">{{ p.nome }}</span>
+      </span>
+      <span style="display:flex; align-items:baseline; gap:8px;">
+        <span style="font-weight:600; font-size:13.5px; font-variant-numeric:tabular-nums;">{{ p.valore }}{% if p.valore != "—" %}%{% endif %}</span>
+        <span style="font-size:11px; color:{{ p.delta_colore }};">{{ p.delta_etichetta }}</span>
+      </span>
+    </div>
+    <div style="height:6px; background:rgba(26,26,26,0.06); border-radius:4px; overflow:hidden;">
+      <div style="height:100%; width:{{ p.larghezza_barra }}%; background:{{ p.colore }}; border-radius:4px;"></div>
+    </div>
+  </div>
+  {% endfor %}
+</section>
+{% endfor %}
+
+{% endif %}
+{% endblock %}
