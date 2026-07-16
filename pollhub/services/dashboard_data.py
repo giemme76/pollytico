@@ -229,6 +229,30 @@ def _partiti_per_coalizione_a_data(
     return per_coalizione
 
 
+def _liste_indipendenti_a_data(db: Session, data_riferimento: date) -> list[RigaComposizione]:
+    """Partiti che non corrono in nessuna coalizione (es. Azione,
+    Italia Viva, Futuro Nazionale: alleanze sciolte o mai formate per
+    il 2026 — vedi la nota in schema.sql): in 'Coalizioni e liste
+    principali' compaiono come riga singola alla pari di una
+    coalizione, invece di sparire semplicemente perché non sommati a
+    nessun totale di coalizione."""
+    righe = (
+        db.query(Aggregate.media_pesata, Party.nome, Party.colore)
+        .join(Party, Aggregate.party_id == Party.id)
+        .outerjoin(Coalition, Party.coalizione_id == Coalition.id)
+        .filter(Aggregate.data == data_riferimento)
+        .filter(Party.attivo.is_(True))
+        .filter((Party.coalizione_id.is_(None)) | (Coalition.attivo.is_(False)))
+        .all()
+    )
+    liste = []
+    for media_pesata, nome, colore in righe:
+        if media_pesata is None:
+            continue
+        liste.append(RigaComposizione(nome=nome, valore=f"{float(media_pesata):.1f}", colore=colore or "#888888"))
+    return liste
+
+
 def _coalizioni_riepilogo(db: Session, ultima_data: date) -> list[CoalizioneRiepilogo]:
     totali_oggi = _totale_coalizioni_a_data(db, ultima_data)
 
@@ -532,6 +556,12 @@ def carica_dashboard(db: Session, giorni_range: int = GIORNI_RANGE_DEFAULT) -> D
         )
         for c in coalizioni
     ]
+    # Le liste senza coalizione (Azione, Italia Viva, Futuro Nazionale)
+    # entrano nella stessa classifica delle coalizioni, non in una
+    # sezione separata: da qui il titolo "Coalizioni e liste
+    # principali" invece di "Composizione coalizioni".
+    composizione += _liste_indipendenti_a_data(db, ultima_data)
+    composizione.sort(key=lambda r: float(r.valore), reverse=True)
 
     return DatiDashboard(
         ha_dati=True,
