@@ -5,8 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block titolo %}Pollytico{% endblock %}</title>
 
-{% block meta_descrizione %}Pollytico: media nazionale dei sondaggi politici italiani, aggregazione pesata di tutti gli istituti, andamento storico, composizione delle coalizioni e simulatore elettorale.{% endblock %}
-<meta name="description" content="{{ self.meta_descrizione() | trim }}">
+<meta name="description" content="{% block meta_descrizione %}Pollytico: media nazionale dei sondaggi politici italiani, aggregazione pesata di tutti gli istituti, andamento storico, composizione delle coalizioni e simulatore elettorale.{% endblock %}">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#f6f4ef">
 {% set url_canonico = request.url.scheme ~ "://" ~ request.url.netloc ~ request.url.path %}
