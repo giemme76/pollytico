@@ -192,7 +192,13 @@ def _backfill_sondaggi(db) -> int:
         # istituto (crawler/*.py): evita di duplicare la lista qui.
         nomi_istituto = crawler_cls.nomi_istituto
 
-        record_grezzi = estrai_sondaggi_istituto(html, pollster.slug, nomi_istituto)
+        # anno_default=2022: questa pagina storica (a differenza di quella
+        # "per la prossima elezione") non ripete l'anno negli heading, quindi
+        # senza questo il parser condiviso userebbe l'anno corrente come
+        # fallback, etichettando male tutti i sondaggi (vedi wikipedia_source.py).
+        record_grezzi = estrai_sondaggi_istituto(
+            html, pollster.slug, nomi_istituto, anno_default=DATA_ELEZIONE.year
+        )
         record_grezzi = [
             r for r in record_grezzi if soglia_inizio <= r.data_rilevazione <= DATA_ELEZIONE
         ]

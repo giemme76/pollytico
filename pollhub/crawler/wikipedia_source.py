@@ -103,19 +103,27 @@ class _TabellaSondaggi:
     anno: int
 
 
-def _trova_anno_precedente(tag) -> int:
+def _trova_anno_precedente(tag, anno_default: int | None = None) -> int:
     """Risale ai tag precedenti nel DOM cercando l'intestazione di sezione
-    con l'anno a 4 cifre sotto cui ricade la tabella corrente."""
+    con l'anno a 4 cifre sotto cui ricade la tabella corrente.
+
+    Alcune pagine Wikipedia (es. quelle dedicate a UNA singola elezione
+    passata, come "Opinion polling for the 2022 Italian general
+    election") non ripetono mai l'anno negli heading, a differenza della
+    pagina "per la prossima elezione" che ne ha bisogno per distinguere
+    più cicli elettorali. In quel caso, senza `anno_default` esplicito
+    il fallback sarebbe l'anno corrente — sbagliato per dati storici.
+    """
     corrente = tag.find_previous(["h2", "h3", "h4"])
     while corrente is not None:
         m = re.search(r"(20\d{2})", corrente.get_text(strip=True))
         if m:
             return int(m.group(1))
         corrente = corrente.find_previous(["h2", "h3", "h4"])
-    return date.today().year
+    return anno_default if anno_default is not None else date.today().year
 
 
-def _estrai_tabelle(html: str) -> list[_TabellaSondaggi]:
+def _estrai_tabelle(html: str, anno_default: int | None = None) -> list[_TabellaSondaggi]:
     soup = BeautifulSoup(html, "html.parser")
     tabelle = []
     for tabella_html in soup.select("table.wikitable"):
@@ -130,7 +138,9 @@ def _estrai_tabelle(html: str) -> list[_TabellaSondaggi]:
             celle = tr.find_all(["td", "th"])
             if celle:
                 righe.append([_pulisci_testo(c) for c in celle])
-        tabelle.append(_TabellaSondaggi(intestazioni, righe, _trova_anno_precedente(tabella_html)))
+        tabelle.append(
+            _TabellaSondaggi(intestazioni, righe, _trova_anno_precedente(tabella_html, anno_default))
+        )
     return tabelle
 
 
@@ -145,16 +155,26 @@ def fetch_html() -> str:
 
 
 def estrai_sondaggi_istituto(
-    html: str, pollster_slug: str, nomi_istituto: list[str]
+    html: str,
+    pollster_slug: str,
+    nomi_istituto: list[str],
+    anno_default: int | None = None,
 ) -> list[RawPollRecord]:
     """Estrae i sondaggi di un istituto specifico da tutte le tabelle
     della pagina. `nomi_istituto` è la lista di varianti testuali con cui
     Wikipedia riporta il nome (case-insensitive, match anche parziale:
-    es. 'EMG' matcha anche 'EMG Different')."""
+    es. 'EMG' matcha anche 'EMG Different').
+
+    `anno_default` va passato esplicitamente quando si usa una pagina
+    diversa da quella "per la prossima elezione" (es. una pagina storica
+    dedicata a una singola elezione passata, che non ripete l'anno negli
+    heading): senza, `_trova_anno_precedente` cadrebbe sul fallback
+    "anno corrente", etichettando erroneamente sondaggi vecchi con
+    l'anno di oggi."""
     nomi_lower = [n.lower() for n in nomi_istituto]
     record: list[RawPollRecord] = []
 
-    for tabella in _estrai_tabelle(html):
+    for tabella in _estrai_tabelle(html, anno_default):
         intestazioni = tabella.intestazioni
         try:
             idx_data = next(i for i, h in enumerate(intestazioni) if h.lower() == "fieldwork date")
