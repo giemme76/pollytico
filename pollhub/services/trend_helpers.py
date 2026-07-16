@@ -39,3 +39,14 @@ def delta_etichetta_colore(delta: float | None) -> tuple[str, str]:
     if delta < -0.05:
         return f"▼ {abs(delta):.1f} vs 30gg", COLORE_NEGATIVO
     return "— stabile", COLORE_MUTO
+
+
+def bucket_affidabilita(valore: float) -> tuple[str, str, str]:
+    """(etichetta, colore_sfondo_badge, colore_testo_badge) per un
+    punteggio di affidabilità 0-100 — vedi services/reliability.py per
+    come viene calcolato il punteggio stesso."""
+    if valore >= 80:
+        return "Alta", "rgba(31,122,76,0.12)", COLORE_POSITIVO
+    if valore >= 60:
+        return "Media", "rgba(201,162,39,0.15)", "#8a6d13"
+    return "Bassa", "rgba(176,57,47,0.12)", COLORE_NEGATIVO

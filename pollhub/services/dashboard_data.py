@@ -28,9 +28,7 @@ from pollhub.models.poll import Poll, PollResult
 from pollhub.models.pollster import Pollster
 from pollhub.services.formatting import etichetta_breve_coalizione as _etichetta_breve_coalizione
 from pollhub.services.formatting import formatta_data_breve as _formatta_data_breve
-from pollhub.services.trend_helpers import COLORE_MUTO as _COLORE_MUTO
-from pollhub.services.trend_helpers import COLORE_NEGATIVO as _COLORE_NEGATIVO
-from pollhub.services.trend_helpers import COLORE_POSITIVO as _COLORE_POSITIVO
+from pollhub.services.trend_helpers import bucket_affidabilita as _bucket_affidabilita
 from pollhub.services.trend_helpers import data_piu_vicina as _data_piu_vicina
 from pollhub.services.trend_helpers import delta_etichetta_colore as _delta_etichetta_colore
 
@@ -414,14 +412,6 @@ def _grafico_coalizioni(
     etichette_x = _etichette_x(punti_piu_lunghi, ultima_data)
 
     return percorsi, linee_griglia, etichette_x, False
-
-
-def _bucket_affidabilita(valore: float) -> tuple[str, str, str]:
-    if valore >= 80:
-        return "Alta", "rgba(31,122,76,0.12)", _COLORE_POSITIVO
-    if valore >= 60:
-        return "Media", "rgba(201,162,39,0.15)", "#8a6d13"
-    return "Bassa", "rgba(176,57,47,0.12)", _COLORE_NEGATIVO
 
 
 def _affidabilita_istituti(db: Session, limite: int = 5) -> list[RigaAffidabilita]:

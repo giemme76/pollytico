@@ -16,6 +16,7 @@ from pollhub.db.session import get_db
 from pollhub.services.dashboard_data import GIORNI_RANGE_DEFAULT, carica_dashboard
 from pollhub.services.parties_data import carica_partiti
 from pollhub.services.polls_data import PER_PAGINA, carica_sondaggi
+from pollhub.services.pollsters_data import carica_istituti
 
 router = APIRouter()
 
@@ -32,7 +33,7 @@ _VOCI_NAV = [
     ("⌂", "Home", "home", "home"),
     ("≣", "Sondaggi", "sondaggi", "sondaggi"),
     ("◐", "Partiti", "partiti", "partiti"),
-    ("▦", "Istituti", "istituti", None),
+    ("▦", "Istituti", "istituti", "istituti"),
     ("⎘", "Simulatore", "simulatore", None),
 ]
 
@@ -96,5 +97,19 @@ def partiti(request: Request, db: Session = Depends(get_db)):
         {
             "dati": dati,
             "voci_nav": _voci_nav(request, "partiti"),
+        },
+    )
+
+
+@router.get("/istituti", name="istituti")
+def istituti(request: Request, db: Session = Depends(get_db)):
+    dati = carica_istituti(db)
+
+    return templates.TemplateResponse(
+        request,
+        "istituti.html",
+        {
+            "dati": dati,
+            "voci_nav": _voci_nav(request, "istituti"),
         },
     )
