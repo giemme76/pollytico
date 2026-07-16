@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% block titolo %}Pollytico — Sondaggi{% endblock %}
+{% block header_destra %}{{ dati.numero_totale }} sondaggi{% endblock %}
+
+{% block extra_head %}
+<style>
+  /* Elenco sondaggi: una colonna su mobile, più colonne quando c'è
+     spazio, sullo stesso schema della lista "Ultimi sondaggi" in home. */
+  .ptc-sondaggi-grid { display: flex; flex-direction: column; gap: 10px; }
+  @media (min-width: 640px) {
+    .ptc-sondaggi-grid { display: grid; grid-template-columns: repeat(2, 1fr); align-items: start; }
+  }
+  @media (min-width: 1024px) {
+    .ptc-sondaggi-grid { grid-template-columns: repeat(3, 1fr); }
+  }
+</style>
+{% endblock %}
+
+{% block contenuto %}
+<h1 style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; margin:4px 0 4px;">Sondaggi</h1>
+<p style="font-size:12.5px; color:#8a8880; margin:0 0 18px;">
+  {{ dati.numero_totale }} sondaggi raccolti · pagina {{ dati.pagina }} di {{ dati.pagine_totali }}
+</p>
+
+{% if dati.sondaggi %}
+<div class="ptc-sondaggi-grid" style="margin-bottom:18px;">
+  {% for poll in dati.sondaggi %}
+  <div style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:13px 14px;">
+    <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:5px;">
+      <span style="font-weight:700; font-size:14px;">{{ poll.istituto }}</span>
+      <span style="font-size:12px; color:#8a8880;">{{ poll.data }}</span>
+    </div>
+    <div style="font-size:12px; color:#6b6a63; margin-bottom:10px;">
+      per {{ poll.committente }} · campione {{ poll.campione }} · {{ poll.metodo }}
+    </div>
+    <div style="display:flex; flex-wrap:wrap; gap:6px;{% if poll.fonte or poll.url %} margin-bottom:8px;{% endif %}">
+      {% for r in poll.risultati %}
+      <span style="font-size:11.5px; background:#f6f4ef; border-radius:6px; padding:4px 7px;">
+        <span style="font-weight:700; color:{{ r.colore }};">{{ r.sigla }}</span>
+        <span style="color:#6b6a63;"> {{ r.valore }}%</span>
+      </span>
+      {% endfor %}
+    </div>
+    {% if poll.url %}
+    <a href="{{ poll.url }}" target="_blank" rel="noopener" style="font-size:11.5px; color:#6b6a63; text-decoration:underline;">Fonte ↗</a>
+    {% elif poll.fonte %}
+    <span style="font-size:11.5px; color:#8a8880;">Fonte: {{ poll.fonte }}</span>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+
+{% if dati.pagine_totali > 1 %}
+<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:24px; font-size:13px;">
+  {% if dati.pagina > 1 %}
+  <a href="?pagina={{ dati.pagina - 1 }}" style="font-weight:600;">← Precedente</a>
+  {% else %}
+  <span style="color:#c9c7bd;">← Precedente</span>
+  {% endif %}
+  <span style="color:#8a8880;">Pagina {{ dati.pagina }} di {{ dati.pagine_totali }}</span>
+  {% if dati.pagina < dati.pagine_totali %}
+  <a href="?pagina={{ dati.pagina + 1 }}" style="font-weight:600;">Successiva →</a>
+  {% else %}
+  <span style="color:#c9c7bd;">Successiva →</span>
+  {% endif %}
+</div>
+{% endif %}
+
+{% else %}
+<p style="font-size:13px; color:#6b6a63;">Nessun sondaggio ancora importato.</p>
+{% endif %}
+{% endblock %}

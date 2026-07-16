@@ -26,6 +26,8 @@ from pollhub.models.aggregate import Aggregate
 from pollhub.models.party import Coalition, Party
 from pollhub.models.poll import Poll, PollResult
 from pollhub.models.pollster import Pollster
+from pollhub.services.formatting import etichetta_breve_coalizione as _etichetta_breve_coalizione
+from pollhub.services.formatting import formatta_data_breve as _formatta_data_breve
 
 # Finestre temporali selezionabili dal toggle "30gg / 90gg / 180gg".
 GIORNI_RANGE_VALIDI = (30, 90, 180)
@@ -40,38 +42,11 @@ _COLORE_MUTO = "#8a8880"
 _COLORE_POSITIVO = "#1f7a4c"
 _COLORE_NEGATIVO = "#a3402f"
 
-_MESI_ABBREVIATI_IT = {
-    1: "gen", 2: "feb", 3: "mar", 4: "apr", 5: "mag", 6: "giu",
-    7: "lug", 8: "ago", 9: "set", 10: "ott", 11: "nov", 12: "dic",
-}
-
 # Coordinate dell'area del grafico SVG: identiche al mockup
 # (viewBox 0 0 480 300, area utile chartX0..chartX1 / chartY0..chartY1).
 _CHART_X0, _CHART_X1 = 0.0, 400.0
 _CHART_Y0, _CHART_Y1 = 16.0, 260.0
 _PUNTI_GRAFICO_MAX = 13  # come nel mockup: 13 punti campionati su 180gg
-
-# Etichette brevi mostrate nelle card sondaggio (colonna CDX/CSX/M5S/TP):
-# se una coalizione non è mappata qui si usa la sigla della coalizione
-# stessa (o le prime 3 lettere del nome in maiuscolo) come fallback.
-_ETICHETTE_BREVI_COALIZIONE = {
-    "Centrodestra": "CDX",
-    "Centrosinistra": "CSX",
-    "Movimento 5 Stelle": "M5S",
-    "Terzo Polo": "TP",
-}
-
-
-def _formatta_data_breve(d: date) -> str:
-    return f"{d.day} {_MESI_ABBREVIATI_IT[d.month]}"
-
-
-def _etichetta_breve_coalizione(nome: str, sigla: str | None) -> str:
-    if nome in _ETICHETTE_BREVI_COALIZIONE:
-        return _ETICHETTE_BREVI_COALIZIONE[nome]
-    if sigla:
-        return sigla
-    return nome[:3].upper()
 
 
 @dataclass

@@ -14,35 +14,38 @@ from sqlalchemy.orm import Session
 
 from pollhub.db.session import get_db
 from pollhub.services.dashboard_data import GIORNI_RANGE_DEFAULT, carica_dashboard
+from pollhub.services.polls_data import PER_PAGINA, carica_sondaggi
 
 router = APIRouter()
 
 _DIR_TEMPLATES = Path(__file__).resolve().parent / "templates"
 templates = Jinja2Templates(directory=str(_DIR_TEMPLATES))
 
-# Voci della bottom nav condivisa da tutte le pagine (sez. 7). Solo
-# "Home" punta a una pagina reale per ora: le altre sono nel mockup
-# originale come segnaposto (href="#") in attesa delle pagine
-# partito/istituto/sondaggio/simulatore previste in roadmap.
+# Voci della bottom nav condivisa da tutte le pagine (sez. 7). Il 4°
+# elemento è il nome della route FastAPI (per generare l'href con
+# `request.url_for`, che gestisce da solo un eventuale prefisso di
+# mount come /pollytico su hosting condiviso) oppure None per le
+# pagine partito/istituto/simulatore ancora da fare (roadmap),
+# mostrate come segnaposto href="#".
 _VOCI_NAV = [
-    ("⌂", "Home", "home", "/"),
-    ("≣", "Sondaggi", "sondaggi", "#"),
-    ("◐", "Partiti", "partiti", "#"),
-    ("▦", "Istituti", "istituti", "#"),
-    ("⎘", "Simulatore", "simulatore", "#"),
+    ("⌂", "Home", "home", "home"),
+    ("≣", "Sondaggi", "sondaggi", "sondaggi"),
+    ("◐", "Partiti", "partiti", None),
+    ("▦", "Istituti", "istituti", None),
+    ("⎘", "Simulatore", "simulatore", None),
 ]
 
 
-def _voci_nav(pagina_attiva: str) -> list[dict]:
+def _voci_nav(request: Request, pagina_attiva: str) -> list[dict]:
     return [
         {
             "icona": icona,
             "etichetta": etichetta,
-            "href": href,
+            "href": str(request.url_for(nome_route)) if nome_route else "#",
             "colore": "#1a1a1a" if chiave == pagina_attiva else "#8a8880",
             "peso": 700 if chiave == pagina_attiva else 500,
         }
-        for icona, etichetta, chiave, href in _VOCI_NAV
+        for icona, etichetta, chiave, nome_route in _VOCI_NAV
     ]
 
 
@@ -59,6 +62,24 @@ def home(
         "home.html",
         {
             "dati": dati,
-            "voci_nav": _voci_nav("home"),
+            "voci_nav": _voci_nav(request, "home"),
+        },
+    )
+
+
+@router.get("/sondaggi", name="sondaggi")
+def sondaggi(
+    request: Request,
+    db: Session = Depends(get_db),
+    pagina: int = Query(1, ge=1),
+):
+    dati = carica_sondaggi(db, pagina=pagina, per_pagina=PER_PAGINA)
+
+    return templates.TemplateResponse(
+        request,
+        "sondaggi.html",
+        {
+            "dati": dati,
+            "voci_nav": _voci_nav(request, "sondaggi"),
         },
     )
