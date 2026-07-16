@@ -167,6 +167,11 @@ class DatiDashboard:
     percorsi: list[PercorsoCoalizione] = field(default_factory=list)
     linee_griglia: list[LineaGriglia] = field(default_factory=list)
     etichette_x: list[EtichettaX] = field(default_factory=list)
+    # True quando ci sono coalizioni con un valore attuale (le card in
+    # alto restano popolate) ma meno di _PUNTI_MINIMI_PER_LINEA giorni di
+    # storico nella finestra selezionata: il grafico "Andamento" mostra
+    # un messaggio invece di pallini isolati senza alcuna linea.
+    andamento_insufficiente: bool = False
     composizione: list[RigaComposizione] = field(default_factory=list)
     affidabilita: list[RigaAffidabilita] = field(default_factory=list)
     sondaggi: list[SondaggioCard] = field(default_factory=list)
@@ -366,13 +371,30 @@ def _etichette_x(punti_campionati: list[tuple[date, float]], ultima_data: date) 
     return etichette
 
 
+# Sotto questa soglia di giorni con un aggregato valido (media_pesata
+# non NULL) non ha senso disegnare una "linea di andamento": con un
+# solo punto il grafico mostrerebbe pallini isolati senza alcuna linea,
+# che sembra un errore di rendering più che l'assenza di storico. Vedi
+# `andamento_insufficiente` in DatiDashboard.
+_PUNTI_MINIMI_PER_LINEA = 2
+
+
 def _grafico_coalizioni(
     db: Session, ultima_data: date, giorni_range: int, mappa_colore: dict[str, str]
-) -> tuple[list[PercorsoCoalizione], list[LineaGriglia], list[EtichettaX]]:
+) -> tuple[list[PercorsoCoalizione], list[LineaGriglia], list[EtichettaX], bool]:
     serie = _serie_giornaliera_coalizioni(db, ultima_data, giorni_range)
     serie_campionata = {nome: _sottocampiona(punti) for nome, punti in serie.items() if punti}
     if not serie_campionata:
-        return [], [], []
+        return [], [], [], True
+
+    punti_piu_lunghi = max(serie_campionata.values(), key=len)
+    if len(punti_piu_lunghi) < _PUNTI_MINIMI_PER_LINEA:
+        # Tipicamente: l'aggregazione gira da poco (o è girata solo a
+        # mano finora) e in `aggregate` esiste ancora un solo giorno con
+        # media_pesata non NULL nella finestra selezionata. Non è uno
+        # stato di errore: si risolve da solo mano a mano che passano i
+        # giorni e il job schedulato accumula uno storico continuo.
+        return [], [], [], True
 
     valore_massimo = max(v for punti in serie_campionata.values() for _, v in punti)
     # Scala verticale dinamica (multipli di 10, con un margine del 15%
@@ -389,10 +411,9 @@ def _grafico_coalizioni(
     ]
 
     linee_griglia = _linee_griglia(y_max)
-    punti_piu_lunghi = max(serie_campionata.values(), key=len)
     etichette_x = _etichette_x(punti_piu_lunghi, ultima_data)
 
-    return percorsi, linee_griglia, etichette_x
+    return percorsi, linee_griglia, etichette_x, False
 
 
 def _bucket_affidabilita(valore: float) -> tuple[str, str, str]:
@@ -508,7 +529,7 @@ def carica_dashboard(db: Session, giorni_range: int = GIORNI_RANGE_DEFAULT) -> D
         )
 
     mappa_colore = {c.nome: c.colore for c in coalizioni}
-    percorsi, linee_griglia, etichette_x = _grafico_coalizioni(
+    percorsi, linee_griglia, etichette_x, andamento_insufficiente = _grafico_coalizioni(
         db, ultima_data, giorni_range, mappa_colore
     )
     composizione = [
@@ -525,6 +546,7 @@ def carica_dashboard(db: Session, giorni_range: int = GIORNI_RANGE_DEFAULT) -> D
         percorsi=percorsi,
         linee_griglia=linee_griglia,
         etichette_x=etichette_x,
+        andamento_insufficiente=andamento_insufficiente,
         composizione=composizione,
         affidabilita=_affidabilita_istituti(db),
         sondaggi=_sondaggi_recenti(db),
