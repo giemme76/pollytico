@@ -18,6 +18,7 @@ from pollhub.models.aggregate import Aggregate
 from pollhub.models.party import Coalition, Party
 from pollhub.services.formatting import formatta_data_breve
 from pollhub.services.trend_helpers import data_piu_vicina, delta_etichetta_colore
+from pollhub.services.trend_helpers import valori_partiti_a_data as _valori_partiti_a_data
 
 _NOME_GRUPPO_INDIPENDENTI = "Indipendenti"
 _COLORE_GRUPPO_INDIPENDENTI = "#8a8880"
@@ -46,15 +47,6 @@ class DatiPartiti:
     ha_dati: bool
     ultimo_aggiornamento: str
     gruppi: list[GruppoCoalizione] = field(default_factory=list)
-
-
-def _valori_partiti_a_data(db: Session, data_riferimento: date) -> dict[int, float]:
-    righe = (
-        db.query(Aggregate.party_id, Aggregate.media_pesata)
-        .filter(Aggregate.data == data_riferimento)
-        .all()
-    )
-    return {party_id: float(mp) for party_id, mp in righe if mp is not None}
 
 
 def carica_partiti(db: Session) -> DatiPartiti:

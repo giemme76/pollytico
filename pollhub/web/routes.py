@@ -17,6 +17,7 @@ from pollhub.services.dashboard_data import GIORNI_RANGE_DEFAULT, carica_dashboa
 from pollhub.services.parties_data import carica_partiti
 from pollhub.services.polls_data import PER_PAGINA, carica_sondaggi
 from pollhub.services.pollsters_data import carica_istituti
+from pollhub.services.simulator_data import carica_simulatore
 
 router = APIRouter()
 
@@ -34,7 +35,7 @@ _VOCI_NAV = [
     ("≣", "Sondaggi", "sondaggi", "sondaggi"),
     ("◐", "Partiti", "partiti", "partiti"),
     ("▦", "Istituti", "istituti", "istituti"),
-    ("⎘", "Simulatore", "simulatore", None),
+    ("⎘", "Simulatore", "simulatore", "simulatore"),
 ]
 
 
@@ -111,5 +112,32 @@ def istituti(request: Request, db: Session = Depends(get_db)):
         {
             "dati": dati,
             "voci_nav": _voci_nav(request, "istituti"),
+        },
+    )
+
+
+@router.get("/simulatore", name="simulatore")
+def simulatore(request: Request, db: Session = Depends(get_db)):
+    # I valori arrivano come query string (form GET p_<sigla>=<percentuale>)
+    # invece che parametri tipizzati: le sigle dei partiti sono dati,
+    # non note a tempo di scrittura del codice, quindi non possono
+    # essere singoli parametri Query() come altrove in questo file.
+    override: dict[str, float] = {}
+    for chiave, valore in request.query_params.items():
+        if not chiave.startswith("p_"):
+            continue
+        try:
+            override[chiave[2:]] = float(valore.replace(",", "."))
+        except ValueError:
+            continue
+
+    dati = carica_simulatore(db, override=override)
+
+    return templates.TemplateResponse(
+        request,
+        "simulatore.html",
+        {
+            "dati": dati,
+            "voci_nav": _voci_nav(request, "simulatore"),
         },
     )

@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+
+{% block titolo %}Pollytico — Simulatore elettorale{% endblock %}
+{% block header_destra %}{{ dati.legge_elettorale }}{% endblock %}
+
+{% block extra_head %}
+<style>
+  .ptc-sim-input {
+    width: 62px; text-align: right; font-family: inherit; font-size: 13px;
+    font-variant-numeric: tabular-nums; border: 1px solid rgba(26,26,26,0.15);
+    border-radius: 6px; padding: 5px 6px; background: #f6f4ef; color: #1a1a1a;
+  }
+  .ptc-sim-grid { display: flex; flex-direction: column; gap: 16px; }
+  @media (min-width: 900px) {
+    .ptc-sim-grid { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 24px; }
+  }
+</style>
+{% endblock %}
+
+{% block contenuto %}
+
+{% if not dati.ha_dati %}
+
+<div style="margin-bottom:20px;">
+  <h1 style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; margin:0 0 6px;">Simulatore elettorale</h1>
+  <p style="margin:0; color:#6b6a63; font-size:13.5px;">Nessun partito ancora censito: il simulatore non ha nulla da allocare.</p>
+</div>
+
+{% else %}
+
+<div style="margin-bottom:18px;">
+  <h1 style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; margin:0 0 6px;">Simulatore elettorale</h1>
+  <p style="margin:0; color:#6b6a63; font-size:13.5px;">
+    Allocazione seggi con {{ dati.legge_elettorale }}, a partire dalle percentuali attuali —
+    modificale e premi "Simula" per vedere l'effetto.
+  </p>
+</div>
+
+<div class="ptc-sim-grid">
+
+  <form method="get" style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:16px 16px 14px;">
+    {% for gruppo in dati.gruppi_form %}
+    <div style="margin-bottom:16px;">
+      <div style="display:flex; align-items:center; gap:7px; margin-bottom:10px;">
+        <span style="width:8px; height:8px; border-radius:50%; background:{{ gruppo.colore }}; flex:none;"></span>
+        <span style="font-size:11.5px; font-weight:600; color:#4d4c46; text-transform:uppercase; letter-spacing:0.02em;">{{ gruppo.nome }}</span>
+      </div>
+      {% for p in gruppo.partiti %}
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0;">
+        <label for="p_{{ p.sigla }}" style="font-size:13px;">
+          <span style="font-weight:700; color:{{ p.colore }};">{{ p.sigla }}</span>
+          <span style="color:#8a8880; margin-left:5px;">{{ p.nome }}</span>
+        </label>
+        <span>
+          <input class="ptc-sim-input" type="number" inputmode="decimal" step="0.1" min="0" max="100"
+                 id="p_{{ p.sigla }}" name="p_{{ p.sigla }}" value="{{ p.valore }}">%
+        </span>
+      </div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+
+    <div style="display:flex; gap:10px; margin-top:6px;">
+      <button type="submit" style="flex:1; background:#1a1a1a; color:#f6f4ef; border:none; border-radius:999px; font-family:inherit; font-size:13.5px; font-weight:600; padding:10px 0; cursor:pointer;">Simula</button>
+      <a href="{{ request.url_for('simulatore') }}" style="display:flex; align-items:center; justify-content:center; padding:10px 16px; border-radius:999px; border:1px solid rgba(26,26,26,0.15); font-size:13px; color:#6b6a63;">Reimposta ai sondaggi</a>
+    </div>
+  </form>
+
+  <div>
+    <section style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:16px 16px 14px; margin-bottom:16px;">
+      <h2 style="font-family:'Source Serif 4',serif; font-size:15.5px; font-weight:600; margin:0 0 6px;">Esito</h2>
+      {% if dati.vincitore %}
+      <p style="margin:0 0 4px; font-size:13.5px;">
+        Prima forza alla Camera: <strong>{{ dati.vincitore }}</strong>
+      </p>
+      <p style="margin:0; font-size:12.5px; color:{{ '#1f7a4c' if dati.maggioranza_assoluta else '#8a8880' }};">
+        {% if dati.maggioranza_assoluta %}Maggioranza assoluta raggiunta{% else %}Nessuna maggioranza assoluta{% endif %}
+        ({{ dati.totale_camera // 2 + 1 }} seggi su {{ dati.totale_camera }} necessari)
+      </p>
+      {% else %}
+      <p style="margin:0; font-size:13px; color:#6b6a63;">Nessun partito supera le soglie di sbarramento con questi valori.</p>
+      {% endif %}
+    </section>
+
+    <section style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:16px 16px 6px; margin-bottom:16px;">
+      <h2 style="font-family:'Source Serif 4',serif; font-size:15.5px; font-weight:600; margin:0 0 12px;">Seggi Camera per coalizione e lista</h2>
+      {% for r in dati.per_coalizione %}
+      <div style="margin-bottom:12px;">
+        <div style="display:flex; justify-content:space-between; font-size:12.5px; margin-bottom:5px;">
+          <span style="font-weight:600;">{{ r.nome }}</span>
+          <span style="color:#6b6a63;">{{ r.seggi_camera }} Camera &middot; {{ r.seggi_senato }} Senato</span>
+        </div>
+        <div style="height:7px; background:rgba(26,26,26,0.06); border-radius:4px; overflow:hidden;">
+          <div style="height:100%; width:{{ r.larghezza_barra }}%; background:{{ r.colore }}; border-radius:4px;"></div>
+        </div>
+      </div>
+      {% endfor %}
+    </section>
+
+    <section style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:16px 16px 6px;">
+      <h2 style="font-family:'Source Serif 4',serif; font-size:15.5px; font-weight:600; margin:0 0 10px;">Seggi per partito</h2>
+      {% for r in dati.per_partito %}
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; font-size:12.5px; border-bottom:1px solid rgba(26,26,26,0.06);">
+        <span><span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:{{ r.colore }}; margin-right:6px;"></span>{{ r.nome }}</span>
+        <span style="color:#6b6a63; font-variant-numeric:tabular-nums;">{{ r.seggi_camera }} C &middot; {{ r.seggi_senato }} S</span>
+      </div>
+      {% endfor %}
+    </section>
+  </div>
+
+</div>
+
+<p style="font-size:11px; color:#8a8880; line-height:1.6; margin-top:18px;">
+  Semplificazioni dichiarate: il riparto proporzionale è calcolato a livello nazionale
+  (non collegio per collegio); i {{ dati.seggi_camera_non_simulati }} seggi Camera e
+  {{ dati.seggi_senato_non_simulati }} seggi Senato di Valle d'Aosta ed estero non sono
+  simulati; i collegi uninominali sono stimati con la cube law, non tarata su dati
+  elettorali italiani reali.
+</p>
+
+{% endif %}
+{% endblock %}

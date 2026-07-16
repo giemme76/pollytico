@@ -41,6 +41,18 @@ def delta_etichetta_colore(delta: float | None) -> tuple[str, str]:
     return "— stabile", COLORE_MUTO
 
 
+def valori_partiti_a_data(db: Session, data_riferimento: date) -> dict[int, float]:
+    """Media pesata di ogni partito (per party_id) a una data specifica:
+    usato ovunque serva il valore attuale per singolo partito (pagina
+    Partiti, Simulatore) invece che sommato per coalizione."""
+    righe = (
+        db.query(Aggregate.party_id, Aggregate.media_pesata)
+        .filter(Aggregate.data == data_riferimento)
+        .all()
+    )
+    return {party_id: float(mp) for party_id, mp in righe if mp is not None}
+
+
 def bucket_affidabilita(valore: float) -> tuple[str, str, str]:
     """(etichetta, colore_sfondo_badge, colore_testo_badge) per un
     punteggio di affidabilità 0-100 — vedi services/reliability.py per
