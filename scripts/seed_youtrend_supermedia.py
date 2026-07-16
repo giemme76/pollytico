@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
-"""Backfill una tantum: intero archivio storico della Supermedia
+"""Backfill una tantum: archivio storico recente della Supermedia
 YouTrend/AGI (https://www.youtrend.it/category/supermedia/).
+
+L'archivio completo risale al 2018: molto oltre quanto serve alla
+dashboard (finestra di 400 giorni). Lo script si ferma da solo agli
+articoli più vecchi di GIORNI_INDIETRO_BACKFILL, guardando la data
+nell'URL prima ancora di scaricare la pagina.
 
 Perché serve: i crawler normali (Wikipedia) si sono fermati a dic. 2024
 sulla pagina "per la prossima elezione" (aggiornata dalla community con
@@ -35,6 +40,7 @@ from __future__ import annotations
 import logging
 import sys
 import time
+from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -64,6 +70,22 @@ logger = logging.getLogger("seed_youtrend_supermedia")
 SLUG_POLLSTER = "youtrend_supermedia"
 PAUSA_TRA_RICHIESTE_SECONDI = 0.5
 
+# L'archivio della Supermedia risale al 2018: molto oltre quanto serve
+# (FINESTRA_STORICO_GIORNI in pollhub/scheduler/jobs.py è di 400 giorni).
+# Ci fermiamo un po' più indietro di quella soglia, non esattamente
+# uguale, per avere margine su affidabilità/serie storiche future senza
+# scaricare anni di articoli inutili ad ogni run.
+GIORNI_INDIETRO_BACKFILL = 450
+
+# Ogni quanti sondaggi importati fare un commit intermedio: uno script
+# che scarica e fa il parsing di decine di articoli uno alla volta può
+# volerci qualche minuto. Committare solo alla fine significa che
+# un'interruzione (Ctrl+C, timeout SSH, ...) a metà strada butta via
+# tutto il lavoro già fatto. Con un commit ogni 5 sondaggi, interrompere
+# lo script è sicuro: si riparte da dove si era arrivati (il dedup
+# rende il rieseguire idempotente).
+COMMIT_OGNI_N_SONDAGGI = 5
+
 
 def main() -> int:
     db = SessionLocal()
@@ -77,9 +99,13 @@ def main() -> int:
             )
             return 1
 
-        logger.info("Recupero l'elenco di tutti gli articoli dell'archivio Supermedia...")
-        url_articoli = elenca_tutti_url_articoli()
-        logger.info("Trovati %d articoli nell'archivio.", len(url_articoli))
+        soglia_data = date.today() - timedelta(days=GIORNI_INDIETRO_BACKFILL)
+        logger.info(
+            "Recupero l'elenco degli articoli Supermedia più recenti di %s (%d giorni)...",
+            soglia_data, GIORNI_INDIETRO_BACKFILL,
+        )
+        url_articoli = elenca_tutti_url_articoli(piu_recente_di=soglia_data)
+        logger.info("Trovati %d articoli nell'intervallo considerato.", len(url_articoli))
 
         mappa_alias = carica_mappa_alias(db)
         # Vedi seed_elezione_2022.py per la stessa spiegazione: SessionLocal
@@ -152,6 +178,10 @@ def main() -> int:
             db.add(poll)
             n_importati += 1
             logger.info("Importata Supermedia del %s", record.data_rilevazione)
+
+            if n_importati % COMMIT_OGNI_N_SONDAGGI == 0:
+                db.commit()
+                logger.info("Commit intermedio dopo %d sondaggi importati.", n_importati)
 
         db.commit()
 

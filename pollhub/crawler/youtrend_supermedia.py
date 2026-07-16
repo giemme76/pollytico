@@ -108,10 +108,33 @@ def _estrai_url_articoli_da_pagina(html: str) -> list[str]:
     return urls
 
 
-def elenca_tutti_url_articoli(max_pagine: int = 100) -> list[str]:
-    """Percorre l'intero archivio della categoria Supermedia (usato solo
-    dallo script di backfill una tantum, mai dal crawler schedulato
-    normale: vedi `YouTrendSupermediaCrawler.PAGINE_DA_CONTROLLARE`)."""
+def _data_da_url(url: str) -> date | None:
+    """Estrae la data dal path /YYYY/MM/DD/ dell'URL, senza dover
+    scaricare l'articolo: permette di decidere se fermare la paginazione
+    guardando solo l'elenco, molto più economico."""
+    m = _RE_URL_ARTICOLO.search(url)
+    if m is None:
+        return None
+    try:
+        return date.fromisoformat(m.group(0).strip("/"))
+    except ValueError:
+        return None
+
+
+def elenca_tutti_url_articoli(
+    max_pagine: int = 100, piu_recente_di: date | None = None
+) -> list[str]:
+    """Percorre l'archivio della categoria Supermedia (usato solo dallo
+    script di backfill una tantum, mai dal crawler schedulato normale:
+    vedi `YouTrendSupermediaCrawler.PAGINE_DA_CONTROLLARE`).
+
+    L'archivio risale a molto prima di quanto serva (la Supermedia esce
+    da anni, ben oltre la finestra di 400 giorni che la dashboard
+    considera): con `piu_recente_di` la paginazione si ferma non appena
+    incontra un articolo più vecchio di quella data, invece di scaricare
+    centinaia di pagine inutili. Il listato è in ordine cronologico
+    decrescente (più recenti prima), quindi appena si supera la soglia
+    è sicuro fermarsi del tutto."""
     urls: list[str] = []
     for numero_pagina in range(1, max_pagine + 1):
         try:
@@ -127,7 +150,17 @@ def elenca_tutti_url_articoli(max_pagine: int = 100) -> list[str]:
         trovati = _estrai_url_articoli_da_pagina(html)
         if not trovati:
             break
-        urls.extend(trovati)
+
+        raggiunta_soglia = False
+        for url in trovati:
+            if piu_recente_di is not None:
+                data_articolo = _data_da_url(url)
+                if data_articolo is not None and data_articolo < piu_recente_di:
+                    raggiunta_soglia = True
+                    break
+            urls.append(url)
+        if raggiunta_soglia:
+            break
     return urls
 
 
