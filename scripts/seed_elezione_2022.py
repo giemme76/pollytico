@@ -183,6 +183,14 @@ def _backfill_sondaggi(db) -> int:
     pollsters = db.query(Pollster).all()
     n_importati = 0
     alias_sconosciuti_totali: set[str] = set()
+    # `SessionLocal` ha autoflush=False (vedi db/session.py) e qui
+    # committiamo solo alla fine: _sondaggio_gia_presente (query sul DB)
+    # non vedrebbe i sondaggi appena aggiunti in QUESTA esecuzione, quindi
+    # lo stesso sondaggio pubblicato su più tabelle della pagina storica
+    # (es. "Party vote" e "Coalition vote" hanno entrambe intestazione
+    # "Polling firm") finirebbe importato due volte. Teniamo traccia in
+    # memoria di cosa abbiamo già aggiunto in questo run.
+    gia_aggiunti_in_questo_run: set[tuple[int, object, str | None]] = set()
 
     for pollster in pollsters:
         crawler_cls = REGISTRO_CRAWLER.get(pollster.slug)
@@ -204,8 +212,12 @@ def _backfill_sondaggi(db) -> int:
         ]
 
         for record in record_grezzi:
+            chiave_dedup = (pollster.id, record.data_rilevazione, record.committente)
+            if chiave_dedup in gia_aggiunti_in_questo_run:
+                continue
             if _sondaggio_gia_presente(db, pollster.id, record.data_rilevazione, record.committente):
                 continue
+            gia_aggiunti_in_questo_run.add(chiave_dedup)
 
             poll = Poll(
                 pollster_id=pollster.id,

@@ -304,3 +304,19 @@ FROM (
 ) a
 JOIN parties p ON p.sigla = a.sigla
 ON DUPLICATE KEY UPDATE fonte = VALUES(fonte);
+
+-- Istituti di sondaggio: gli slug devono corrispondere esattamente alle
+-- chiavi di REGISTRO_CRAWLER (pollhub/crawler/__init__.py), altrimenti
+-- job_controlla_nuovi_sondaggi non trova nessun crawler da eseguire per
+-- quell'istituto e lo salta silenziosamente.
+INSERT INTO pollsters (nome, slug, attivo) VALUES
+    ('SWG', 'swg', 1),
+    ('Tecnè', 'tecne', 1),
+    ('Ipsos', 'ipsos', 1),
+    ('EMG', 'emg', 1),
+    ('Euromedia', 'euromedia', 1),
+    ('Quorum', 'quorum', 1),
+    ('Demopolis', 'demopolis', 1),
+    ('Noto', 'noto', 1),
+    ('YouTrend', 'youtrend', 1)
+ON DUPLICATE KEY UPDATE nome = VALUES(nome);
