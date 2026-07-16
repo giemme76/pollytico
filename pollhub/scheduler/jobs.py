@@ -13,11 +13,19 @@ come 'errore', poi rilancia l'eccezione perché lo scheduler la registri.
 from __future__ import annotations
 
 import logging
+import re
+import unicodedata
 from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
 from pollhub.crawler import REGISTRO_CRAWLER
+from pollhub.crawler.registro_nazionale_sondaggi import (
+    ATTRIBUZIONE as _ATTRIBUZIONE_REGISTRO_NAZIONALE,
+    URL_REPO as _URL_REGISTRO_NAZIONALE,
+    estrai_sondaggi as _estrai_sondaggi_registro_nazionale,
+    fetch_csv as _fetch_csv_registro_nazionale,
+)
 from pollhub.db.session import SessionLocal
 from pollhub.models.aggregate import Aggregate
 from pollhub.models.crawler_run import CrawlerRun
@@ -151,6 +159,157 @@ def _importa_sondaggi_pollster(
     return n_nuovi, alias_sconosciuti
 
 
+# Slug già presenti in pollsters (vedi schema.sql) che il registro
+# nazionale può ripresentare con una ragione sociale diversa (es. "SWG
+# S.p.A." invece di "SWG"): se non intercettati, ogni riga creerebbe un
+# secondo Pollster duplicato, frammentando affidabilità e dashboard
+# invece di arricchire lo storico già raccolto dal crawler Wikipedia
+# per quello stesso istituto. Il match è per sottostringa sul nome
+# normalizzato (minuscolo, senza spazi/punteggiatura), quindi "Ipsos
+# Doxa" -> contiene "ipsos" -> stesso pollster slug="ipsos".
+_SLUG_ISTITUTI_NOTI = [
+    "swg", "tecne", "ipsos", "emg", "euromedia", "quorum", "demopolis", "noto", "youtrend",
+]
+
+
+def _senza_accenti(testo: str) -> str:
+    """'Tecnè' -> 'tecne'. Senza questo passaggio, [^a-z0-9]+ tratterebbe
+    le lettere accentate (è, à, ò...) come separatori da eliminare
+    invece che trascriverle, troncando nomi come 'Tecnè Srl' in 'tecn'
+    invece di 'tecne'."""
+    scomposto = unicodedata.normalize("NFKD", testo)
+    return "".join(c for c in scomposto if not unicodedata.combining(c))
+
+
+def _normalizza_nome_istituto(nome: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", _senza_accenti(nome.lower()))
+
+
+def _slug_da_nome_istituto(nome: str) -> str:
+    slug = re.sub(r"\b(s\.?p\.?a\.?|s\.?r\.?l\.?)\b", "", _senza_accenti(nome.lower()))
+    slug = re.sub(r"[^a-z0-9]+", "_", slug).strip("_")
+    return slug or "istituto_sconosciuto"
+
+
+def _ottieni_o_crea_pollster(db: Session, nome_grezzo: str) -> Pollster:
+    """Trova il Pollster corrispondente a un nome così come compare nel
+    registro nazionale, riusando uno slug già noto quando possibile
+    (vedi _SLUG_ISTITUTI_NOTI) o creandone uno nuovo altrimenti. Un
+    istituto mai visto prima (es. un nuovo sondaggista che inizia a
+    pubblicare) entra così automaticamente nel dataset, senza dover
+    aggiornare schema.sql a mano ogni volta."""
+    normalizzato = _normalizza_nome_istituto(nome_grezzo)
+    for slug_noto in _SLUG_ISTITUTI_NOTI:
+        if slug_noto in normalizzato:
+            pollster = db.query(Pollster).filter(Pollster.slug == slug_noto).first()
+            if pollster is not None:
+                return pollster
+            break  # slug noto ma non ancora in DB: cade nel ramo "crea nuovo" sotto
+
+    slug = _slug_da_nome_istituto(nome_grezzo)
+    pollster = db.query(Pollster).filter(Pollster.slug == slug).first()
+    if pollster is not None:
+        return pollster
+
+    pollster = Pollster(nome=nome_grezzo, slug=slug, attivo=True)
+    db.add(pollster)
+    db.commit()
+    db.refresh(pollster)
+    logger.info("Nuovo istituto censito dal registro nazionale: %s (slug=%s)", nome_grezzo, slug)
+    return pollster
+
+
+def importa_registro_nazionale(db: Session, piu_recente_di: date | None = None) -> tuple[int, int, set[str]]:
+    """Importa i sondaggi dal registro nazionale (vedi
+    pollhub/crawler/registro_nazionale_sondaggi.py per il perché di
+    questa fonte). A differenza degli altri crawler, una singola
+    esecuzione copre TUTTI gli istituti in un colpo solo: il CSV
+    sorgente non è diviso per pollster.
+
+    `piu_recente_di`: se indicato, ignora le righe con data precedente
+    (usato dal job schedulato normale per non rielaborare ogni volta
+    oltre un decennio di storico; lo script di backfill lo lascia a
+    None per importare tutto).
+
+    Restituisce (sondaggi importati, righe scartate per formato,
+    alias di partito non riconosciuti)."""
+    testo_csv = _fetch_csv_registro_nazionale()
+    righe = _estrai_sondaggi_registro_nazionale(testo_csv)
+
+    mappa_alias = carica_mappa_alias(db)
+    gia_aggiunti_in_questo_run: set[tuple[int, date, str | None]] = set()
+    n_importati = 0
+    n_scartati = 0
+    alias_sconosciuti_totali: set[str] = set()
+
+    for riga in righe:
+        if piu_recente_di is not None and riga.data < piu_recente_di:
+            continue
+
+        pollster = _ottieni_o_crea_pollster(db, riga.realizzatore)
+
+        chiave_dedup = (pollster.id, riga.data, riga.committente)
+        if chiave_dedup in gia_aggiunti_in_questo_run:
+            continue
+        if _sondaggio_gia_presente(db, pollster.id, riga.data, riga.committente):
+            continue
+        gia_aggiunti_in_questo_run.add(chiave_dedup)
+
+        poll = Poll(
+            pollster_id=pollster.id,
+            data_rilevazione=riga.data,
+            data_pubblicazione=riga.data,
+            committente=riga.committente,
+            campione=None,
+            metodo=None,
+            fonte=_ATTRIBUZIONE_REGISTRO_NAZIONALE,
+            url=_URL_REGISTRO_NAZIONALE,
+            note=riga.titolo,
+            raw_payload={"titolo": riga.titolo, "domanda": riga.domanda},
+            stato="attivo",
+            inserito_da="registro_nazionale",
+        )
+
+        almeno_un_risultato = False
+        for risultato_grezzo in riga.risultati:
+            try:
+                sigla = normalizza_partito(risultato_grezzo.nome_partito_raw, mappa_alias)
+            except UnknownPartyAliasError:
+                alias_sconosciuti_totali.add(risultato_grezzo.nome_partito_raw)
+                continue
+
+            partito = db.query(Party).filter(Party.sigla == sigla).first()
+            if partito is None:
+                continue
+
+            poll.risultati.append(
+                PollResult(party_id=partito.id, percentuale=risultato_grezzo.percentuale)
+            )
+            almeno_un_risultato = True
+
+        if not almeno_un_risultato:
+            n_scartati += 1
+            continue
+
+        db.add(poll)
+        n_importati += 1
+
+        if n_importati % 20 == 0:
+            db.commit()  # commit periodico: un backfill di anni di dati non deve perdere tutto se interrotto
+
+    db.commit()
+    return n_importati, n_scartati, alias_sconosciuti_totali
+
+
+# Finestra usata da job_controlla_nuovi_sondaggi per il registro
+# nazionale: quel job gira spesso (ogni ora), quindi non serve
+# rileggere anni di CSV ad ogni esecuzione — un margine di 60 giorni è
+# ampiamente sufficiente a coprire anche uno scheduler fermo per un
+# po', mentre il backfill completo resta compito dello script separato
+# scripts/seed_registro_nazionale.py.
+FINESTRA_GIORNI_REGISTRO_NAZIONALE = 60
+
+
 def job_controlla_nuovi_sondaggi() -> int:
     """Esegue tutti i crawler attivi e importa i nuovi sondaggi trovati.
 
@@ -158,6 +317,12 @@ def job_controlla_nuovi_sondaggi() -> int:
     crawler, normalizza i nomi partito tramite party_aliases, deduplica
     su (pollster_id, data_rilevazione, committente) e persiste i
     sondaggi nuovi. Registra una run per-istituto in crawler_runs.
+
+    In coda, importa anche il registro nazionale dei sondaggi (vedi
+    pollhub/crawler/registro_nazionale_sondaggi.py): a differenza degli
+    altri crawler copre tutti gli istituti con un'unica esecuzione, non
+    associata a un pollster specifico (CrawlerRun.pollster_id=None).
+
     Restituisce il totale di sondaggi nuovi importati su tutti gli istituti.
     """
     db = SessionLocal()
@@ -185,6 +350,21 @@ def job_controlla_nuovi_sondaggi() -> int:
                 db.rollback()
                 _chiudi_run(db, run, stato="errore", messaggio=str(exc))
                 logger.exception("Crawler %s fallito", pollster.slug)
+
+        run_registro = _apri_run(db, "registro_nazionale", pollster_id=None)
+        try:
+            soglia = date.today() - timedelta(days=FINESTRA_GIORNI_REGISTRO_NAZIONALE)
+            n_nuovi, n_scartati, alias_sconosciuti = importa_registro_nazionale(db, piu_recente_di=soglia)
+            totale_nuovi += n_nuovi
+            messaggio = f"{n_nuovi} importati, {n_scartati} scartati per formato"
+            if alias_sconosciuti:
+                messaggio += ". Alias non riconosciuti: " + ", ".join(sorted(alias_sconosciuti))
+            _chiudi_run(db, run_registro, stato="ok", messaggio=messaggio, n=n_nuovi)
+            logger.info("Registro nazionale: %s", messaggio)
+        except Exception as exc:  # noqa: BLE001 - non deve bloccare gli altri crawler già eseguiti sopra
+            db.rollback()
+            _chiudi_run(db, run_registro, stato="errore", messaggio=str(exc))
+            logger.exception("Import registro nazionale fallito")
 
         return totale_nuovi
     finally:
