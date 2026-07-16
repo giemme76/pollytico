@@ -93,15 +93,24 @@ class CoalizioneRiepilogo:
 
 @dataclass
 class PercorsoCoalizione:
+    """Solo la geometria della linea: nome/valore di ciascuna coalizione
+    sono mostrati in una legenda HTML sopra il grafico (vedi
+    home.html), non come testo dentro l'SVG. In precedenza il nome e il
+    valore venivano scritti come <text> accanto all'ultimo punto della
+    linea, posizionati con coordinate calcolate a mano: tre bug diversi
+    (etichette sovrapposte tra loro con valori vicini, l'etichetta più a
+    sinistra dell'asse X tagliata dal bordo del viewBox, ed etichette
+    che finivano fuori posto per via dello scarto tra la scala del
+    viewBox SVG e la larghezza CSS effettiva su mobile — quest'ultimo
+    mai completamente diagnosticabile senza ispezionare il DOM live)
+    hanno reso quell'approccio troppo fragile. Una legenda HTML normale
+    non ha nessuno di questi problemi: il browser la dispone da solo."""
+
     nome: str
     colore: str
     d: str
     ultimo_x: str
     ultimo_y: str
-    etichetta_x: str
-    etichetta_y: str
-    valore_y: str
-    valore_etichetta: str
 
 
 @dataclass
@@ -300,61 +309,21 @@ def _y_per_valore(v: float, y_max: float) -> float:
 
 
 def _costruisci_percorso(
-    nome: str, colore: str, punti: list[tuple[date, float]], y_max: float, label_y: float | None = None
+    nome: str, colore: str, punti: list[tuple[date, float]], y_max: float
 ) -> PercorsoCoalizione:
-    """`label_y`, se indicato, sostituisce `ultimo_y` come riferimento
-    verticale SOLO per le due righe di testo (nome + valore): il pallino
-    e la linea restano sempre ancorati al vero valore, così un'eventuale
-    correzione anti-sovrapposizione (vedi _disloca_etichette in
-    _grafico_coalizioni) sposta solo l'etichetta, mai il dato."""
     n = len(punti)
     coordinate = [(_x_per_indice(i, n), _y_per_valore(v, y_max)) for i, (_, v) in enumerate(punti)]
     d = " ".join(
         f"{'M' if i == 0 else 'L'}{x:.1f},{y:.1f}" for i, (x, y) in enumerate(coordinate)
     )
     ultimo_x, ultimo_y = coordinate[-1]
-    ultimo_valore = punti[-1][1]
-    y_etichetta = ultimo_y if label_y is None else label_y
     return PercorsoCoalizione(
         nome=nome,
         colore=colore,
         d=d,
         ultimo_x=f"{ultimo_x:.1f}",
         ultimo_y=f"{ultimo_y:.1f}",
-        etichetta_x=f"{ultimo_x + 10:.1f}",
-        etichetta_y=f"{y_etichetta + 4:.1f}",
-        valore_y=f"{y_etichetta + 18:.1f}",
-        valore_etichetta=f"{ultimo_valore:.1f}%",
     )
-
-
-# Distanza minima tra i punti di riferimento (ultimo_y) di due etichette
-# consecutive. Ogni blocco di testo occupa dal proprio ancoraggio fino a
-# +18 (base del valore) più l'altezza del carattere stesso: un margine
-# troppo stretto qui (provato con 30: il blocco sotto restava a soli
-# ~16px dalla riga sopra, ancora visivamente sovrapposto) lascia che il
-# nome della coalizione sotto tocchi il valore di quella sopra. Trovato
-# in produzione: con coalizioni vicine in valore (es. Movimento 5 Stelle
-# 12.8% e Terzo Polo 5.5%, a meno di 30px l'una dall'altra sulla scala
-# verticale) i nomi finivano scritti uno sopra l'altro e sopra le
-# etichette della griglia (10%, 0%).
-_DISTANZA_MINIMA_ETICHETTE = 38.0
-
-
-def _disloca_etichette(coppie_ordinate: list[tuple[str, float]]) -> dict[str, float]:
-    """`coppie_ordinate` è la lista (nome, ultimo_y) già ordinata dall'alto
-    verso il basso (valore più alto = y più piccola = più in alto).
-    Scorrendola in quest'ordine e spingendo in basso ogni etichetta
-    troppo vicina alla precedente già sistemata, si ottiene una
-    disposizione senza sovrapposizioni che preserva l'ordine verticale
-    originale (l'etichetta più alta resta la più alta, ecc.)."""
-    posizioni: dict[str, float] = {}
-    y_precedente: float | None = None
-    for nome, y in coppie_ordinate:
-        y_finale = y if y_precedente is None else max(y, y_precedente + _DISTANZA_MINIMA_ETICHETTE)
-        posizioni[nome] = y_finale
-        y_precedente = y_finale
-    return posizioni
 
 
 def _linee_griglia(y_max: float) -> list[LineaGriglia]:
@@ -414,21 +383,8 @@ def _grafico_coalizioni(
     ordine = sorted(
         serie_campionata.items(), key=lambda kv: kv[1][-1][1], reverse=True
     )
-    # `ordine` è già dall'alto verso il basso (valore più alto = y più
-    # piccola): calcoliamo prima la y "vera" di ciascuna etichetta, poi
-    # la dislochiamo quanto basta per non farle sovrapporre quando due
-    # coalizioni hanno valori ravvicinati (vedi _disloca_etichette).
-    y_vera_per_nome = {
-        nome: _y_per_valore(punti[-1][1], y_max) for nome, punti in ordine
-    }
-    y_etichetta_per_nome = _disloca_etichette(
-        [(nome, y_vera_per_nome[nome]) for nome, _ in ordine]
-    )
     percorsi = [
-        _costruisci_percorso(
-            nome, mappa_colore.get(nome, "#888888"), punti, y_max,
-            label_y=y_etichetta_per_nome[nome],
-        )
+        _costruisci_percorso(nome, mappa_colore.get(nome, "#888888"), punti, y_max)
         for nome, punti in ordine
     ]
 

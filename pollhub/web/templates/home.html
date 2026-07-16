@@ -92,6 +92,21 @@
     <span style="font-size:11.5px; color:#8a8880;">decadimento esponenziale sulla recency</span>
   </div>
 
+  <!-- Legenda in HTML normale, non dentro l'SVG: coordinate calcolate a
+       mano dentro il grafico (nome/valore accanto all'ultima linea)
+       hanno causato ripetuti problemi di sovrapposizione/ritaglio a
+       seconda della scala di rendering. Un flex-wrap qui si dispone da
+       solo su qualunque larghezza, senza bisogno di alcun calcolo. -->
+  <div style="display:flex; flex-wrap:wrap; gap:10px 16px; margin-bottom:12px;">
+    {% for c in dati.coalizioni %}
+    <div style="display:flex; align-items:baseline; gap:5px; font-size:12.5px;">
+      <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:{{ c.colore }};"></span>
+      <span style="font-weight:600; color:{{ c.colore }};">{{ c.nome }}</span>
+      <span style="color:#6b6a63;">{{ c.valore }}%</span>
+    </div>
+    {% endfor %}
+  </div>
+
   <div style="overflow-x:auto;">
     <svg viewBox="0 0 480 300" class="ptc-chart-svg">
       {% for g in dati.linee_griglia %}
@@ -102,8 +117,6 @@
       {% for cp in dati.percorsi %}
       <path d="{{ cp.d }}" fill="none" stroke="{{ cp.colore }}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path>
       <circle cx="{{ cp.ultimo_x }}" cy="{{ cp.ultimo_y }}" r="3.5" fill="{{ cp.colore }}"></circle>
-      <text x="{{ cp.etichetta_x }}" y="{{ cp.etichetta_y }}" font-size="12.5" font-weight="600" fill="{{ cp.colore }}">{{ cp.nome }}</text>
-      <text x="{{ cp.etichetta_x }}" y="{{ cp.valore_y }}" font-size="11.5" fill="#6b6a63">{{ cp.valore_etichetta }}</text>
       {% endfor %}
 
       {% for x in dati.etichette_x %}
