@@ -164,30 +164,67 @@ def elenca_tutti_url_articoli(
     return urls
 
 
-def _cerca_percentuale_vicino(testo: str, nome_variante: str, finestra: int = 160) -> tuple[float, int] | None:
-    pattern = rf"(?<!{_LETTERA}){re.escape(nome_variante)}(?!{_LETTERA})"
-    m = re.search(pattern, testo, re.IGNORECASE)
-    if m is None:
-        return None
-    frammento = testo[m.end(): m.end() + finestra]
-    m_pct = _RE_PERCENTUALE.search(frammento)
-    if m_pct is None:
-        return None
-    parte_intera, decimale = m_pct.group(1), m_pct.group(2)
-    valore = float(parte_intera) + (float(decimale) / 10 if decimale else 0.0)
-    return valore, m.start()
+_RE_FINE_FRASE = re.compile(r"[.!?]")
+
+
+def _percentuale_da_match(m: re.Match) -> float:
+    parte_intera, decimale = m.group(1), m.group(2)
+    return float(parte_intera) + (float(decimale) / 10 if decimale else 0.0)
+
+
+def _cerca_percentuale_in_avanti_stessa_frase(testo: str, nome_variante: str) -> float | None:
+    """Cerca, per OGNI occorrenza del nome (non solo la prima), una
+    percentuale nella stessa frase, senza mai superare il terminatore
+    (. ! ?) successivo. Fondamentale: un nome può comparire di sfuggita
+    in una frase che non parla affatto del suo dato (es. "...dopo
+    l'uscita dalla Lega." — qui non c'è nessuna percentuale prima del
+    punto), e la vera percentuale sta in una frase successiva. Cercare
+    senza rispettare i confini di frase farebbe "sconfinare" la ricerca
+    fino al numero sbagliato, di un partito diverso."""
+    pattern = re.compile(rf"(?<!{_LETTERA}){re.escape(nome_variante)}(?!{_LETTERA})", re.IGNORECASE)
+    pos = 0
+    while True:
+        m = pattern.search(testo, pos)
+        if m is None:
+            return None
+        m_fine = _RE_FINE_FRASE.search(testo, m.end())
+        fine_frase = m_fine.start() if m_fine else len(testo)
+        m_pct = _RE_PERCENTUALE.search(testo[m.end():fine_frase])
+        if m_pct is not None:
+            return _percentuale_da_match(m_pct)
+        pos = m.end()  # questa occorrenza non ha un dato associato, prova la successiva
+
+
+def _cerca_percentuale_prima_del_nome(testo: str, nome_variante: str) -> float | None:
+    """Copre il costrutto opposto, tipico degli "esordi" di un nuovo
+    partito: "...l'esordio al 2,9% di Futuro Nazionale". Qui la
+    percentuale precede il nome. Pattern volutamente stretto (la "%"
+    dev'essere seguita subito da "di" e poi dal nome, senza altro testo
+    in mezzo) per non reintrodurre lo stesso rischio di falsi positivi
+    a distanza che ha causato il bug su "Lega"."""
+    pattern = re.compile(
+        r"(\d{1,2})(?:[,.](\d))?\s*%\s+di\s+" + re.escape(nome_variante) + rf"(?!{_LETTERA})",
+        re.IGNORECASE,
+    )
+    m = pattern.search(testo)
+    return _percentuale_da_match(m) if m is not None else None
 
 
 def _estrai_percentuali_da_testo(testo: str) -> list[RawPartyResult]:
     risultati: list[RawPartyResult] = []
     for varianti in _GRUPPI_PARTITO:
+        valore: float | None = None
         for nome in varianti:
-            trovato = _cerca_percentuale_vicino(testo, nome)
-            if trovato is not None:
-                valore, _pos = trovato
-                if 0 < valore <= 60:
-                    risultati.append(RawPartyResult(nome_partito_raw=varianti[0], percentuale=valore))
+            valore = _cerca_percentuale_in_avanti_stessa_frase(testo, nome)
+            if valore is not None:
                 break
+        if valore is None:
+            for nome in varianti:
+                valore = _cerca_percentuale_prima_del_nome(testo, nome)
+                if valore is not None:
+                    break
+        if valore is not None and 0 < valore <= 60:
+            risultati.append(RawPartyResult(nome_partito_raw=varianti[0], percentuale=valore))
     return risultati
 
 
