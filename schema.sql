@@ -305,6 +305,27 @@ FROM (
 JOIN parties p ON p.sigla = a.sigla
 ON DUPLICATE KEY UPDATE fonte = VALUES(fonte);
 
+-- Alias in forma "prosa" (nome per esteso, come scritto in un articolo,
+-- non intestazione di tabella): servono al parser di
+-- pollhub/crawler/youtrend_supermedia.py, che legge testo discorsivo
+-- invece di celle di una tabella Wikipedia.
+INSERT INTO party_aliases (party_id, alias, fonte)
+SELECT p.id, a.alias, 'youtrend_supermedia'
+FROM (
+    SELECT 'FI'     AS sigla, 'Forza Italia'             AS alias UNION ALL
+    SELECT 'AVS',    'Alleanza Verdi Sinistra' UNION ALL
+    SELECT 'AVS',    'Alleanza Verdi e Sinistra' UNION ALL
+    SELECT 'FN',     'Futuro Nazionale' UNION ALL
+    SELECT 'AZIONE', 'Azione' UNION ALL
+    SELECT 'IV',     'Italia Viva' UNION ALL
+    SELECT '+EU',    '+Europa' UNION ALL
+    SELECT 'NM',     'Noi Moderati' UNION ALL
+    SELECT 'SCN',    'Sud Chiama Nord' UNION ALL
+    SELECT 'SCN',    'Sud chiama Nord'
+) a
+JOIN parties p ON p.sigla = a.sigla
+ON DUPLICATE KEY UPDATE fonte = VALUES(fonte);
+
 -- Istituti di sondaggio: gli slug devono corrispondere esattamente alle
 -- chiavi di REGISTRO_CRAWLER (pollhub/crawler/__init__.py), altrimenti
 -- job_controlla_nuovi_sondaggi non trova nessun crawler da eseguire per
@@ -318,5 +339,6 @@ INSERT INTO pollsters (nome, slug, attivo) VALUES
     ('Quorum', 'quorum', 1),
     ('Demopolis', 'demopolis', 1),
     ('Noto', 'noto', 1),
-    ('YouTrend', 'youtrend', 1)
+    ('YouTrend', 'youtrend', 1),
+    ('YouTrend/AGI - Supermedia', 'youtrend_supermedia', 1)
 ON DUPLICATE KEY UPDATE nome = VALUES(nome);

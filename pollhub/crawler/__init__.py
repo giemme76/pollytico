@@ -11,6 +11,7 @@ from .quorum import QuorumCrawler
 from .swg import SwgCrawler
 from .tecne import TecneCrawler
 from .youtrend import YouTrendCrawler
+from .youtrend_supermedia import YouTrendSupermediaCrawler
 
 REGISTRO_CRAWLER: dict[str, type[BasePollCrawler]] = {
     c.slug: c
@@ -24,5 +25,6 @@ REGISTRO_CRAWLER: dict[str, type[BasePollCrawler]] = {
         DemopolisCrawler,
         NotoCrawler,
         YouTrendCrawler,
+        YouTrendSupermediaCrawler,
     ]
 }
