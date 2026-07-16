@@ -255,6 +255,17 @@ INSERT INTO coalitions (nome, sigla, colore) VALUES
     ('Movimento 5 Stelle', 'M5S', '#FFC000')
 ON DUPLICATE KEY UPDATE nome = VALUES(nome);
 
+-- Nota sui raggruppamenti (aggiornati per riflettere gli schieramenti
+-- 2026, non quelli del 2022): Azione e Italia Viva correvano insieme
+-- come "Terzo Polo" alle politiche 2022, ma l'alleanza si è sciolta
+-- subito dopo — oggi corrono ciascuno per conto proprio, quindi
+-- coalizione_id è NULL per entrambi (compaiono come "Indipendenti").
+-- Futuro Nazionale (FN, l'area ex FdI di Ignazio La Russa) non ha un
+-- accordo con l'attuale centrodestra: anche per FN coalizione_id è
+-- NULL, non 'CDX'. La coalizione "Terzo Polo" resta in `coalitions`
+-- solo come riferimento storico per l'elezione 2022 (election_results
+-- collega i partiti via party_id, non via coalizione_id, quindi questa
+-- riassegnazione non tocca i dati elettorali già importati).
 INSERT INTO parties (sigla, nome, colore, coalizione_id)
 SELECT v.sigla, v.nome, v.colore, c.id
 FROM (
@@ -265,14 +276,14 @@ FROM (
     SELECT 'PD',     'Partito Democratico',               '#E30613', 'CSX' UNION ALL
     SELECT 'AVS',    'Alleanza Verdi e Sinistra',         '#5A9B27', 'CSX' UNION ALL
     SELECT 'M5S',    'Movimento 5 Stelle',                '#FFC000', 'M5S' UNION ALL
-    SELECT 'AZIONE', 'Azione',                            '#F0A500', 'TP'  UNION ALL
-    SELECT 'IV',     'Italia Viva',                       '#FF6600', 'TP'  UNION ALL
+    SELECT 'AZIONE', 'Azione',                            '#F0A500', NULL  UNION ALL
+    SELECT 'IV',     'Italia Viva',                       '#FF6600', NULL  UNION ALL
     SELECT '+EU',    'Più Europa',                        '#FFB612', NULL  UNION ALL
-    SELECT 'FN',     'Futuro Nazionale',                  '#003366', 'CDX' UNION ALL
+    SELECT 'FN',     'Futuro Nazionale',                  '#003366', NULL  UNION ALL
     SELECT 'SCN',    'Sud chiama Nord',                   '#7B3F00', NULL
 ) v
 LEFT JOIN coalitions c ON c.sigla = v.coal_sigla
-ON DUPLICATE KEY UPDATE nome = VALUES(nome);
+ON DUPLICATE KEY UPDATE nome = VALUES(nome), coalizione_id = VALUES(coalizione_id);
 
 -- Alias tipici usati dagli istituti (esempi, da estendere caso per caso)
 INSERT INTO party_aliases (party_id, alias, fonte)
