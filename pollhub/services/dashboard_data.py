@@ -115,6 +115,7 @@ class LineaGriglia:
 class EtichettaX:
     pos: str
     etichetta: str
+    ancora: str = "middle"
 
 
 @dataclass
@@ -299,8 +300,13 @@ def _y_per_valore(v: float, y_max: float) -> float:
 
 
 def _costruisci_percorso(
-    nome: str, colore: str, punti: list[tuple[date, float]], y_max: float
+    nome: str, colore: str, punti: list[tuple[date, float]], y_max: float, label_y: float | None = None
 ) -> PercorsoCoalizione:
+    """`label_y`, se indicato, sostituisce `ultimo_y` come riferimento
+    verticale SOLO per le due righe di testo (nome + valore): il pallino
+    e la linea restano sempre ancorati al vero valore, così un'eventuale
+    correzione anti-sovrapposizione (vedi _disloca_etichette in
+    _grafico_coalizioni) sposta solo l'etichetta, mai il dato."""
     n = len(punti)
     coordinate = [(_x_per_indice(i, n), _y_per_valore(v, y_max)) for i, (_, v) in enumerate(punti)]
     d = " ".join(
@@ -308,6 +314,7 @@ def _costruisci_percorso(
     )
     ultimo_x, ultimo_y = coordinate[-1]
     ultimo_valore = punti[-1][1]
+    y_etichetta = ultimo_y if label_y is None else label_y
     return PercorsoCoalizione(
         nome=nome,
         colore=colore,
@@ -315,10 +322,39 @@ def _costruisci_percorso(
         ultimo_x=f"{ultimo_x:.1f}",
         ultimo_y=f"{ultimo_y:.1f}",
         etichetta_x=f"{ultimo_x + 10:.1f}",
-        etichetta_y=f"{ultimo_y + 4:.1f}",
-        valore_y=f"{ultimo_y + 18:.1f}",
+        etichetta_y=f"{y_etichetta + 4:.1f}",
+        valore_y=f"{y_etichetta + 18:.1f}",
         valore_etichetta=f"{ultimo_valore:.1f}%",
     )
+
+
+# Distanza minima tra i punti di riferimento (ultimo_y) di due etichette
+# consecutive. Ogni blocco di testo occupa dal proprio ancoraggio fino a
+# +18 (base del valore) più l'altezza del carattere stesso: un margine
+# troppo stretto qui (provato con 30: il blocco sotto restava a soli
+# ~16px dalla riga sopra, ancora visivamente sovrapposto) lascia che il
+# nome della coalizione sotto tocchi il valore di quella sopra. Trovato
+# in produzione: con coalizioni vicine in valore (es. Movimento 5 Stelle
+# 12.8% e Terzo Polo 5.5%, a meno di 30px l'una dall'altra sulla scala
+# verticale) i nomi finivano scritti uno sopra l'altro e sopra le
+# etichette della griglia (10%, 0%).
+_DISTANZA_MINIMA_ETICHETTE = 38.0
+
+
+def _disloca_etichette(coppie_ordinate: list[tuple[str, float]]) -> dict[str, float]:
+    """`coppie_ordinate` è la lista (nome, ultimo_y) già ordinata dall'alto
+    verso il basso (valore più alto = y più piccola = più in alto).
+    Scorrendola in quest'ordine e spingendo in basso ogni etichetta
+    troppo vicina alla precedente già sistemata, si ottiene una
+    disposizione senza sovrapposizioni che preserva l'ordine verticale
+    originale (l'etichetta più alta resta la più alta, ecc.)."""
+    posizioni: dict[str, float] = {}
+    y_precedente: float | None = None
+    for nome, y in coppie_ordinate:
+        y_finale = y if y_precedente is None else max(y, y_precedente + _DISTANZA_MINIMA_ETICHETTE)
+        posizioni[nome] = y_finale
+        y_precedente = y_finale
+    return posizioni
 
 
 def _linee_griglia(y_max: float) -> list[LineaGriglia]:
@@ -340,12 +376,24 @@ def _etichette_x(punti_campionati: list[tuple[date, float]], ultima_data: date) 
         indici = sorted({round(i * (n - 1) / 4) for i in range(5)})
 
     etichette = []
-    for i in indici:
+    for pos_indice, i in enumerate(indici):
         data_punto, _ = punti_campionati[i]
         x = _x_per_indice(i, n)
         giorni_fa = (ultima_data - data_punto).days
         etichetta = "oggi" if giorni_fa == 0 else f"{giorni_fa}gg"
-        etichette.append(EtichettaX(pos=f"{x:.1f}", etichetta=etichetta))
+        # L'etichetta più a sinistra è disegnata a x=0: con l'ancoraggio
+        # "middle" di default, metà del testo finirebbe a x negativa e
+        # verrebbe tagliata dal bordo del viewBox SVG (bug osservato in
+        # produzione). Stesso discorso, specchiato, per quella più a
+        # destra: la si ancora a "end" per tenerla ben dentro il margine
+        # destro invece che a cavallo del bordo del viewBox.
+        if pos_indice == 0:
+            ancora = "start"
+        elif pos_indice == len(indici) - 1:
+            ancora = "end"
+        else:
+            ancora = "middle"
+        etichette.append(EtichettaX(pos=f"{x:.1f}", etichetta=etichetta, ancora=ancora))
     return etichette
 
 
@@ -366,8 +414,21 @@ def _grafico_coalizioni(
     ordine = sorted(
         serie_campionata.items(), key=lambda kv: kv[1][-1][1], reverse=True
     )
+    # `ordine` è già dall'alto verso il basso (valore più alto = y più
+    # piccola): calcoliamo prima la y "vera" di ciascuna etichetta, poi
+    # la dislochiamo quanto basta per non farle sovrapporre quando due
+    # coalizioni hanno valori ravvicinati (vedi _disloca_etichette).
+    y_vera_per_nome = {
+        nome: _y_per_valore(punti[-1][1], y_max) for nome, punti in ordine
+    }
+    y_etichetta_per_nome = _disloca_etichette(
+        [(nome, y_vera_per_nome[nome]) for nome, _ in ordine]
+    )
     percorsi = [
-        _costruisci_percorso(nome, mappa_colore.get(nome, "#888888"), punti, y_max)
+        _costruisci_percorso(
+            nome, mappa_colore.get(nome, "#888888"), punti, y_max,
+            label_y=y_etichetta_per_nome[nome],
+        )
         for nome, punti in ordine
     ]
 
