@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import PlainTextResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
@@ -141,3 +142,31 @@ def simulatore(request: Request, db: Session = Depends(get_db)):
             "voci_nav": _voci_nav(request, "simulatore"),
         },
     )
+
+
+# Nomi delle route "pagina" che compaiono nella sitemap: tutte quelle
+# con contenuto pubblico indicizzabile. Tenuta come lista esplicita
+# (non derivata da _VOCI_NAV) perché in futuro potrebbero esserci
+# pagine indicizzabili senza voce nella bottom nav (es. dettaglio
+# singolo sondaggio/partito/istituto).
+_NOMI_ROUTE_SITEMAP = ["home", "sondaggi", "partiti", "istituti", "simulatore"]
+
+
+@router.get("/robots.txt", include_in_schema=False)
+def robots_txt(request: Request) -> PlainTextResponse:
+    contenuto = f"User-agent: *\nAllow: /\n\nSitemap: {request.url_for('sitemap')}\n"
+    return PlainTextResponse(contenuto)
+
+
+@router.get("/sitemap.xml", name="sitemap", include_in_schema=False)
+def sitemap_xml(request: Request) -> Response:
+    righe = "\n".join(
+        f"  <url><loc>{request.url_for(nome)}</loc></url>" for nome in _NOMI_ROUTE_SITEMAP
+    )
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{righe}\n"
+        "</urlset>\n"
+    )
+    return Response(content=xml, media_type="application/xml")

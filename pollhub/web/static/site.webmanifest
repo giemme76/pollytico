@@ -1,0 +1,14 @@
+{
+  "name": "Pollytico",
+  "short_name": "Pollytico",
+  "description": "Media nazionale dei sondaggi politici italiani",
+  "start_url": "../",
+  "display": "standalone",
+  "background_color": "#f6f4ef",
+  "theme_color": "#f6f4ef",
+  "lang": "it",
+  "icons": [
+    { "src": "favicon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "favicon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

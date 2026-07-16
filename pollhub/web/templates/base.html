@@ -4,6 +4,54 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block titolo %}Pollytico{% endblock %}</title>
+
+{% block meta_descrizione %}Pollytico: media nazionale dei sondaggi politici italiani, aggregazione pesata di tutti gli istituti, andamento storico, composizione delle coalizioni e simulatore elettorale.{% endblock %}
+<meta name="description" content="{{ self.meta_descrizione() | trim }}">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#f6f4ef">
+{% set url_canonico = request.url.scheme ~ "://" ~ request.url.netloc ~ request.url.path %}
+<link rel="canonical" href="{{ url_canonico }}">
+
+<!-- Open Graph / Twitter Card: usati quando un link a Pollytico viene
+     condiviso (WhatsApp, Twitter/X, Facebook, Slack, ...). L'immagine
+     è generata una volta da schema.sql-adjacent tooling a partire dal
+     logo, non a runtime. -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Pollytico">
+<meta property="og:title" content="{{ self.titolo() | trim }}">
+<meta property="og:description" content="{{ self.meta_descrizione() | trim }}">
+<meta property="og:url" content="{{ url_canonico }}">
+<meta property="og:image" content="{{ request.url_for('static', path='og-image.png') }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="it_IT">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ self.titolo() | trim }}">
+<meta name="twitter:description" content="{{ self.meta_descrizione() | trim }}">
+<meta name="twitter:image" content="{{ request.url_for('static', path='og-image.png') }}">
+
+<link rel="icon" href="{{ request.url_for('static', path='favicon.ico') }}" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="{{ request.url_for('static', path='favicon-32.png') }}">
+<link rel="icon" type="image/png" sizes="192x192" href="{{ request.url_for('static', path='favicon-192.png') }}">
+<link rel="apple-touch-icon" href="{{ request.url_for('static', path='apple-touch-icon.png') }}">
+<link rel="manifest" href="{{ request.url_for('static', path='site.webmanifest') }}">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "name": "Pollytico",
+  "url": "{{ request.url_for('home') }}",
+  "description": {{ (self.meta_descrizione() | trim) | tojson }},
+  "inLanguage": "it",
+  "publisher": {
+    "@type": "Organization",
+    "name": "Pollytico",
+    "logo": "{{ request.url_for('static', path='pollytico-logo.png') }}"
+  }
+}
+</script>
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600;8..60,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
