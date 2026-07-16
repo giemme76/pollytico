@@ -114,7 +114,16 @@ def elenca_tutti_url_articoli(max_pagine: int = 100) -> list[str]:
     normale: vedi `YouTrendSupermediaCrawler.PAGINE_DA_CONTROLLARE`)."""
     urls: list[str] = []
     for numero_pagina in range(1, max_pagine + 1):
-        html = _scarica(_url_pagina_categoria(numero_pagina))
+        try:
+            html = _scarica(_url_pagina_categoria(numero_pagina))
+        except requests.exceptions.HTTPError as exc:
+            # WordPress restituisce 404 (non una pagina vuota con 200)
+            # una volta superata l'ultima pagina dell'archivio: è la
+            # normale condizione di fine paginazione, non un errore.
+            status = exc.response.status_code if exc.response is not None else None
+            if status == 404:
+                break
+            raise
         trovati = _estrai_url_articoli_da_pagina(html)
         if not trovati:
             break
