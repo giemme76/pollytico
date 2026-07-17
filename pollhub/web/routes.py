@@ -19,37 +19,38 @@ from pollhub.services.parties_data import carica_partiti
 from pollhub.services.polls_data import PER_PAGINA, carica_sondaggi
 from pollhub.services.pollsters_data import carica_istituti
 from pollhub.services.simulator_data import carica_simulatore
+from pollhub.web.nav_icons import ICONE_NAV
 
 router = APIRouter()
 
 _DIR_TEMPLATES = Path(__file__).resolve().parent / "templates"
 templates = Jinja2Templates(directory=str(_DIR_TEMPLATES))
 
-# Voci della bottom nav condivisa da tutte le pagine (sez. 7). Il 4°
-# elemento è il nome della route FastAPI (per generare l'href con
-# `request.url_for`, che gestisce da solo un eventuale prefisso di
+# Voci della bottom nav condivisa da tutte le pagine (sez. 7). Il 3°
+# elemento (chiave) individua sia la voce attiva sia l'icona SVG in
+# ICONE_NAV; il 4° è il nome della route FastAPI (per generare l'href
+# con `request.url_for`, che gestisce da solo un eventuale prefisso di
 # mount come /pollytico su hosting condiviso) oppure None per le
-# pagine partito/istituto/simulatore ancora da fare (roadmap),
-# mostrate come segnaposto href="#".
+# pagine ancora da fare (roadmap), mostrate come segnaposto href="#".
 _VOCI_NAV = [
-    ("⌂", "Home", "home", "home"),
-    ("≣", "Sondaggi", "sondaggi", "sondaggi"),
-    ("◐", "Partiti", "partiti", "partiti"),
-    ("▦", "Istituti", "istituti", "istituti"),
-    ("⎘", "Simulatore", "simulatore", "simulatore"),
+    ("Home", "home", "home"),
+    ("Sondaggi", "sondaggi", "sondaggi"),
+    ("Partiti", "partiti", "partiti"),
+    ("Istituti", "istituti", "istituti"),
+    ("Simulatore", "simulatore", "simulatore"),
 ]
 
 
 def _voci_nav(request: Request, pagina_attiva: str) -> list[dict]:
     return [
         {
-            "icona": icona,
+            "icona": ICONE_NAV[chiave],
             "etichetta": etichetta,
             "href": str(request.url_for(nome_route)) if nome_route else "#",
             "colore": "#1a1a1a" if chiave == pagina_attiva else "#8a8880",
             "peso": 700 if chiave == pagina_attiva else 500,
         }
-        for icona, etichetta, chiave, nome_route in _VOCI_NAV
+        for etichetta, chiave, nome_route in _VOCI_NAV
     ]
 
 

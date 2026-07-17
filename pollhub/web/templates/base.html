@@ -105,7 +105,8 @@
     gap: 3px;
     padding: 4px 0;
   }
-  .ptc-nav span:first-child { font-size: 17px; }
+  .ptc-nav-icona { display: flex; }
+  .ptc-nav-icona svg { display: block; }
   .ptc-nav span:last-child { font-size: 10px; }
 
   /* Tablet: il contenitore si allarga, il resto (card, testi) segue
@@ -152,7 +153,7 @@
   <nav class="ptc-nav">
     {% for voce in voci_nav %}
     <a href="{{ voce.href }}" style="color:{{ voce.colore }};">
-      <span>{{ voce.icona }}</span>
+      <span class="ptc-nav-icona">{{ voce.icona | safe }}</span>
       <span style="font-weight:{{ voce.peso }};">{{ voce.etichetta }}</span>
     </a>
     {% endfor %}
