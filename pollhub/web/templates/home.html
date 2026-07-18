@@ -13,13 +13,12 @@
     .ptc-coalizioni-grid { grid-template-columns: repeat(4, 1fr); }
   }
 
-  /* Grafico: su mobile resta leggermente più largo del contenitore con
-     scroll orizzontale (come nel mockup); da tablet in su si espande
-     fluido riempiendo la card, senza bisogno di scroll. */
-  .ptc-chart-svg { width: 560px; max-width: none; height: 260px; font-family: 'Inter', sans-serif; }
-  @media (min-width: 640px) {
-    .ptc-chart-svg { width: 100%; height: auto; }
-  }
+  /* Grafico: sempre al 100% del contenitore, a qualunque larghezza
+     (niente più scroll orizzontale su mobile — una larghezza fissa in
+     px lì causava overflow del viewport, vedi cronologia bug di questo
+     componente). L'SVG scala tramite il suo viewBox, il testo al suo
+     interno (font-size in unità del viewBox) si ridimensiona insieme. */
+  .ptc-chart-svg { display: block; width: 100%; height: auto; font-family: 'Inter', sans-serif; }
 
   /* Coalizioni e liste principali + affidabilità istituti: impilate su
      mobile/tablet, affiancate su desktop dove c'è spazio orizzontale. */
@@ -114,23 +113,21 @@
     serve almeno qualche giorno di aggregazione. I valori attuali sopra restano corretti.
   </p>
   {% else %}
-  <div style="overflow-x:auto;">
-    <svg viewBox="0 0 480 300" class="ptc-chart-svg">
-      {% for g in dati.linee_griglia %}
-      <line x1="0" x2="400" y1="{{ g.y }}" y2="{{ g.y }}" stroke="rgba(26,26,26,0.08)" stroke-width="1"></line>
-      <text x="0" y="{{ g.etichetta_y }}" font-size="11" fill="#8a8880">{{ g.etichetta }}</text>
-      {% endfor %}
+  <svg viewBox="0 0 480 300" class="ptc-chart-svg">
+    {% for g in dati.linee_griglia %}
+    <line x1="0" x2="400" y1="{{ g.y }}" y2="{{ g.y }}" stroke="rgba(26,26,26,0.08)" stroke-width="1"></line>
+    <text x="0" y="{{ g.etichetta_y }}" font-size="11" fill="#8a8880">{{ g.etichetta }}</text>
+    {% endfor %}
 
-      {% for cp in dati.percorsi %}
-      <path d="{{ cp.d }}" fill="none" stroke="{{ cp.colore }}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path>
-      <circle cx="{{ cp.ultimo_x }}" cy="{{ cp.ultimo_y }}" r="3.5" fill="{{ cp.colore }}"></circle>
-      {% endfor %}
+    {% for cp in dati.percorsi %}
+    <path d="{{ cp.d }}" fill="none" stroke="{{ cp.colore }}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path>
+    <circle cx="{{ cp.ultimo_x }}" cy="{{ cp.ultimo_y }}" r="3.5" fill="{{ cp.colore }}"></circle>
+    {% endfor %}
 
-      {% for x in dati.etichette_x %}
-      <text x="{{ x.pos }}" y="294" font-size="11" fill="#8a8880" text-anchor="{{ x.ancora }}">{{ x.etichetta }}</text>
-      {% endfor %}
-    </svg>
-  </div>
+    {% for x in dati.etichette_x %}
+    <text x="{{ x.pos }}" y="294" font-size="11" fill="#8a8880" text-anchor="{{ x.ancora }}">{{ x.etichetta }}</text>
+    {% endfor %}
+  </svg>
   {% endif %}
 </section>
 {% endif %}
