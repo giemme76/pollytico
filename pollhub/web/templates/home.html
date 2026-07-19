@@ -2,10 +2,7 @@
 
 {% block titolo %}Pollytico — Media nazionale dei sondaggi{% endblock %}
 {% block meta_descrizione %}Media pesata nazionale dei sondaggi politici italiani per coalizione, andamento storico e composizione, aggiornata da tutti gli istituti censiti e dal registro nazionale dei sondaggi.{% endblock %}
-{% block header_destra %}
-<span>Ultimo aggiornamento: {{ dati.ultimo_aggiornamento }}</span>
-<span>Ultimo sondaggio: {{ dati.ultimo_sondaggio }}</span>
-{% endblock %}
+{% block header_destra %}{% endblock %}
 
 {% block extra_head %}
 <style>
@@ -66,7 +63,8 @@
 
 <div style="margin-bottom:20px;">
   <h1 style="font-family:'Source Serif 4',serif; font-size:25px; font-weight:600; margin:0 0 6px; letter-spacing:-0.01em; line-height:1.15;">Media nazionale dei sondaggi</h1>
-  <p style="margin:0; color:#6b6a63; font-size:13.5px;">Media pesata di {{ dati.numero_sondaggi }} sondaggi &middot; ultimi {{ dati.giorni_range }}gg</p>
+  <p style="margin:0 0 4px; color:#6b6a63; font-size:13.5px;">Media pesata di {{ dati.numero_sondaggi }} sondaggi &middot; ultimi {{ dati.giorni_range }}gg</p>
+  <p style="margin:0; color:#8a8880; font-size:11.5px;">Ultimo aggiornamento: {{ dati.ultimo_aggiornamento }} &middot; Ultimo sondaggio: {{ dati.ultimo_sondaggio }}</p>
 </div>
 
 <div style="display:flex; gap:8px; margin-bottom:18px;">
