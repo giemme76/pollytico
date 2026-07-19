@@ -31,7 +31,7 @@ from pollhub.services.formatting import etichetta_breve_coalizione as _etichetta
 from pollhub.services.formatting import formatta_data_breve as _formatta_data_breve
 from pollhub.services.formatting import formatta_data_estesa as _formatta_data_estesa
 from pollhub.services.trend_helpers import bucket_affidabilita as _bucket_affidabilita
-from pollhub.services.trend_helpers import delta_etichetta_colore as _delta_etichetta_colore
+from pollhub.services.trend_helpers import COLORE_MUTO, COLORE_NEGATIVO, COLORE_POSITIVO
 
 # Finestre temporali selezionabili dal toggle "30gg / 90gg / 180gg".
 GIORNI_RANGE_VALIDI = (30, 90, 180)
@@ -307,13 +307,34 @@ def _totale_coalizioni_finestra(db: Session, fine: date, giorni: int) -> dict[st
     return totali
 
 
+def _delta_etichetta_colore_periodo(delta: float | None) -> tuple[str, str]:
+    """Etichetta/colore per il confronto "periodo attuale vs periodo
+    precedente di pari ampiezza" (vedi _coalizioni_riepilogo): a
+    differenza di trend_helpers.delta_etichetta_colore (usato dalla
+    pagina Partiti, che confronta sempre col dato di 30gg fa puntuale),
+    qui l'ampiezza del confronto segue il selettore 30/90/180gg, quindi
+    l'etichetta non può dire "vs 30gg" per non essere fuorviante quando
+    il range selezionato è 90 o 180gg."""
+    if delta is None:
+        return "— n/d", COLORE_MUTO
+    if delta > 0.05:
+        return f"▲ {delta:.1f} vs periodo prec.", COLORE_POSITIVO
+    if delta < -0.05:
+        return f"▼ {abs(delta):.1f} vs periodo prec.", COLORE_NEGATIVO
+    return "— stabile", COLORE_MUTO
+
+
 def _coalizioni_riepilogo(db: Session, ultima_data: date, giorni_range: int) -> list[CoalizioneRiepilogo]:
     totali_oggi = _totale_coalizioni_finestra(db, ultima_data, giorni_range)
-    # Il confronto "vs 30gg" usa la stessa ampiezza di finestra ma
-    # ancorata un mese prima, cosi' il delta resta ben definito qualunque
-    # sia il range selezionato (non serve più cercare "la data più
-    # vicina": una finestra assorbe naturalmente i buchi nello storico).
-    totali_30 = _totale_coalizioni_finestra(db, ultima_data - timedelta(days=30), giorni_range)
+    # Il periodo di confronto è la finestra immediatamente precedente,
+    # della STESSA ampiezza di quella selezionata (30/90/180gg): le due
+    # finestre sono adiacenti e mai sovrapposte, cosi' il delta resta
+    # significativo qualunque sia il range (prima era ancorato a un
+    # offset fisso di 30gg, che a 90/180gg produceva finestre quasi
+    # completamente sovrapposte e un delta poco informativo).
+    totali_precedenti = _totale_coalizioni_finestra(
+        db, ultima_data - timedelta(days=giorni_range), giorni_range
+    )
 
     mappa_colore = {
         c.nome: c.colore for c in db.query(Coalition).filter(Coalition.attivo.is_(True)).all()
@@ -321,9 +342,9 @@ def _coalizioni_riepilogo(db: Session, ultima_data: date, giorni_range: int) -> 
 
     righe = []
     for nome, valore in sorted(totali_oggi.items(), key=lambda kv: kv[1], reverse=True):
-        valore_30 = totali_30.get(nome)
-        delta = (valore - valore_30) if valore_30 is not None else None
-        etichetta, colore_delta = _delta_etichetta_colore(delta)
+        valore_precedente = totali_precedenti.get(nome)
+        delta = (valore - valore_precedente) if valore_precedente is not None else None
+        etichetta, colore_delta = _delta_etichetta_colore_periodo(delta)
         righe.append(
             CoalizioneRiepilogo(
                 nome=nome,
