@@ -36,6 +36,10 @@ class SondaggioRiga:
     metodo: str
     fonte: str | None
     url: str | None
+    # Non tutte le fonti li dichiarano (vedi models/poll.py): None se
+    # l'istituto non li riporta, invece di un fuorviante "0%".
+    indecisi: str | None = None
+    affluenza: str | None = None
     risultati: list[RisultatoPartito] = field(default_factory=list)
 
 
@@ -118,6 +122,8 @@ def carica_sondaggi(db: Session, pagina: int = 1, per_pagina: int = PER_PAGINA) 
             metodo=poll.metodo or "—",
             fonte=poll.fonte,
             url=poll.url,
+            indecisi=f"{float(poll.indecisi):.0f}" if poll.indecisi is not None else None,
+            affluenza=f"{float(poll.affluenza):.0f}" if poll.affluenza is not None else None,
             risultati=risultati_per_poll.get(poll.id, []),
         )
         for poll, pollster in poll_rows

@@ -79,6 +79,34 @@ class RigaRegistroNazionale:
     titolo: str | None
     domanda: str | None
     risultati: list[RawPartyResult]
+    indecisi: float | None = None
+    affluenza: float | None = None
+
+
+# Indecisi/affluenza non sono colonne strutturate del CSV: quando
+# presenti, compaiono solo nel campo di testo grezzo `text` (il
+# comunicato originale dell'istituto, prima che l'LLM a monte lo
+# strutturi in colonne-partito). Verificato SOLO per Demopolis, dove il
+# formato è consistente ("Indecisi: NN%", "Affluenza: NN%") su tutti i
+# comunicati osservati: per gli altri istituti il formato non è
+# verificato (alcuni fondono indecisi e astenuti in un solo numero,
+# altri non lo riportano affatto), quindi l'estrazione resta
+# volutamente ristretta a Demopolis piuttosto che tentare un pattern
+# generico che potrebbe leggere male un formato mai controllato.
+_REALIZZATORI_CON_INDECISI_AFFLUENZA = ("demopolis",)
+
+_RE_INDECISI = re.compile(r"indecisi\D{0,5}([\d.,]+)\s*%", re.IGNORECASE)
+_RE_AFFLUENZA = re.compile(r"affluenza\D{0,5}([\d.,]+)\s*%", re.IGNORECASE)
+
+
+def _estrai_indecisi_affluenza(realizzatore: str, testo: str) -> tuple[float | None, float | None]:
+    if not any(nome in realizzatore.lower() for nome in _REALIZZATORI_CON_INDECISI_AFFLUENZA):
+        return None, None
+    m_indecisi = _RE_INDECISI.search(testo or "")
+    m_affluenza = _RE_AFFLUENZA.search(testo or "")
+    indecisi = _numero(m_indecisi.group(1)) if m_indecisi else None
+    affluenza = _numero(m_affluenza.group(1)) if m_affluenza else None
+    return indecisi, affluenza
 
 
 def _parse_data_italiana(testo: str) -> date | None:
@@ -139,6 +167,8 @@ def estrai_sondaggi(testo_csv: str) -> list[RigaRegistroNazionale]:
         if len(risultati) < SOGLIA_MINIMA_PARTITI:
             continue
 
+        indecisi, affluenza = _estrai_indecisi_affluenza(realizzatore, riga.get("text", ""))
+
         righe.append(
             RigaRegistroNazionale(
                 data=data,
@@ -147,6 +177,8 @@ def estrai_sondaggi(testo_csv: str) -> list[RigaRegistroNazionale]:
                 titolo=(riga.get("Titolo") or "").strip() or None,
                 domanda=(riga.get("domanda") or "").strip() or None,
                 risultati=risultati,
+                indecisi=indecisi,
+                affluenza=affluenza,
             )
         )
 

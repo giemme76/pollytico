@@ -94,6 +94,8 @@ CREATE TABLE IF NOT EXISTS polls (
     fonte             VARCHAR(255) NULL,       -- nome/descrizione fonte
     url               VARCHAR(500) NULL,
     note              TEXT         NULL,
+    indecisi          DECIMAL(5,2) NULL,       -- % indecisi dichiarata dall'istituto, quando nota
+    affluenza         DECIMAL(5,2) NULL,       -- % affluenza attesa dichiarata dall'istituto, quando nota
     raw_payload       JSON         NULL,       -- dato grezzo del crawler/import
     stato             ENUM('attivo','duplicato','escluso') NOT NULL DEFAULT 'attivo',
     inserito_da       ENUM('crawler','manuale') NOT NULL DEFAULT 'crawler',

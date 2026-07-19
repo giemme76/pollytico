@@ -265,6 +265,8 @@ def importa_registro_nazionale(db: Session, piu_recente_di: date | None = None) 
             fonte=_ATTRIBUZIONE_REGISTRO_NAZIONALE,
             url=_URL_REGISTRO_NAZIONALE,
             note=riga.titolo,
+            indecisi=riga.indecisi,
+            affluenza=riga.affluenza,
             raw_payload={"titolo": riga.titolo, "domanda": riga.domanda},
             stato="attivo",
             inserito_da="registro_nazionale",
@@ -299,6 +301,42 @@ def importa_registro_nazionale(db: Session, piu_recente_di: date | None = None) 
 
     db.commit()
     return n_importati, n_scartati, alias_sconosciuti_totali
+
+
+def backfill_indecisi_affluenza(db: Session) -> int:
+    """Aggiorna indecisi/affluenza sui sondaggi del registro nazionale
+    già importati PRIMA che questi due campi esistessero (vedi
+    models/poll.py e crawler/registro_nazionale_sondaggi.py).
+
+    A differenza di `importa_registro_nazionale`, qui lo scopo non è
+    inserire sondaggi nuovi (quelli li prende già il job normale) ma
+    fare UPDATE dei pochi già presenti con indecisi/affluenza ancora
+    NULL — un one-off, non va richiamato dal job schedulato.
+    Restituisce il numero di sondaggi aggiornati."""
+    testo_csv = _fetch_csv_registro_nazionale()
+    righe = _estrai_sondaggi_registro_nazionale(testo_csv)
+
+    n_aggiornati = 0
+    for riga in righe:
+        if riga.indecisi is None and riga.affluenza is None:
+            continue
+
+        pollster = _ottieni_o_crea_pollster(db, riga.realizzatore)
+        poll = (
+            db.query(Poll)
+            .filter(Poll.pollster_id == pollster.id, Poll.data_rilevazione == riga.data)
+            .filter(Poll.committente.is_(None) if riga.committente is None else Poll.committente == riga.committente)
+            .first()
+        )
+        if poll is None or (poll.indecisi is not None or poll.affluenza is not None):
+            continue  # sondaggio non ancora importato, o gia' aggiornato in un run precedente
+
+        poll.indecisi = riga.indecisi
+        poll.affluenza = riga.affluenza
+        n_aggiornati += 1
+
+    db.commit()
+    return n_aggiornati
 
 
 # Finestra usata da job_controlla_nuovi_sondaggi per il registro

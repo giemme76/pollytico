@@ -42,6 +42,16 @@
         <span style="color:#6b6a63;"> {{ r.valore }}%</span>
       </span>
       {% endfor %}
+      {% if poll.indecisi %}
+      <span style="font-size:11.5px; background:#f6f4ef; border-radius:6px; padding:4px 7px; color:#8a8880;">
+        Indecisi {{ poll.indecisi }}%
+      </span>
+      {% endif %}
+      {% if poll.affluenza %}
+      <span style="font-size:11.5px; background:#f6f4ef; border-radius:6px; padding:4px 7px; color:#8a8880;">
+        Affluenza {{ poll.affluenza }}%
+      </span>
+      {% endif %}
     </div>
     {% if poll.url %}
     <a href="{{ poll.url }}" target="_blank" rel="noopener" style="font-size:11.5px; color:#6b6a63; text-decoration:underline;">Fonte ↗</a>

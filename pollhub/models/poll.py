@@ -21,6 +21,13 @@ class Poll(Base):
     fonte: Mapped[str | None] = mapped_column(String(255))
     url: Mapped[str | None] = mapped_column(String(500))
     note: Mapped[str | None] = mapped_column(Text)
+    # Percentuale di indecisi e affluenza dichiarata dall'istituto: non
+    # sono colonne strutturate in tutte le fonti (per ora popolate solo
+    # dal registro nazionale per Demopolis, l'unico istituto verificato
+    # con un formato consistente — vedi crawler/registro_nazionale_sondaggi.py),
+    # quindi restano NULL per gli altri sondaggi.
+    indecisi: Mapped[float | None] = mapped_column(Numeric(5, 2))
+    affluenza: Mapped[float | None] = mapped_column(Numeric(5, 2))
     raw_payload: Mapped[dict | None] = mapped_column(JSON)
     stato: Mapped[str] = mapped_column(String(20), default="attivo")
     inserito_da: Mapped[str] = mapped_column(String(20), default="crawler")
