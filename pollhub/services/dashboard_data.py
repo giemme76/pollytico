@@ -28,6 +28,7 @@ from pollhub.models.poll import Poll, PollResult
 from pollhub.models.pollster import Pollster
 from pollhub.services.formatting import etichetta_breve_coalizione as _etichetta_breve_coalizione
 from pollhub.services.formatting import formatta_data_breve as _formatta_data_breve
+from pollhub.services.formatting import formatta_data_estesa as _formatta_data_estesa
 from pollhub.services.trend_helpers import bucket_affidabilita as _bucket_affidabilita
 from pollhub.services.trend_helpers import data_piu_vicina as _data_piu_vicina
 from pollhub.services.trend_helpers import delta_etichetta_colore as _delta_etichetta_colore
@@ -142,6 +143,11 @@ class SondaggioCard:
 class DatiDashboard:
     ha_dati: bool
     ultimo_aggiornamento: str
+    # Data dell'ultimo sondaggio effettivamente raccolto (Poll.data_rilevazione
+    # più recente): diversa da ultimo_aggiornamento, che è la data
+    # dell'ultimo ricalcolo dell'aggregato (gira ogni notte anche senza
+    # nuovi sondaggi, quindi può essere più recente della raccolta vera).
+    ultimo_sondaggio: str
     numero_sondaggi: int
     giorni_range: int
     range_opzioni: list[VoceRange] = field(default_factory=list)
@@ -503,6 +509,13 @@ def _sondaggi_recenti(db: Session, n: int = 6) -> list[SondaggioCard]:
     return schede
 
 
+def _ultima_data_sondaggio(db: Session) -> date | None:
+    """Data dell'ultimo sondaggio attivo effettivamente raccolto,
+    indipendentemente dal range selezionato (30/90/180gg): sempre il
+    dato più recente in assoluto, non filtrato dalla finestra."""
+    return db.query(func.max(Poll.data_rilevazione)).filter(Poll.stato == "attivo").scalar()
+
+
 def _numero_sondaggi_nel_periodo(db: Session, ultima_data: date, giorni: int) -> int:
     soglia = ultima_data - timedelta(days=giorni)
     return (
@@ -537,6 +550,7 @@ def carica_dashboard(db: Session, giorni_range: int = GIORNI_RANGE_DEFAULT) -> D
         return DatiDashboard(
             ha_dati=False,
             ultimo_aggiornamento="—",
+            ultimo_sondaggio="—",
             numero_sondaggi=0,
             giorni_range=giorni_range,
             range_opzioni=range_opzioni,
@@ -563,9 +577,14 @@ def carica_dashboard(db: Session, giorni_range: int = GIORNI_RANGE_DEFAULT) -> D
     composizione += _liste_indipendenti_a_data(db, ultima_data)
     composizione.sort(key=lambda r: float(r.valore), reverse=True)
 
+    ultima_data_sondaggio = _ultima_data_sondaggio(db)
+
     return DatiDashboard(
         ha_dati=True,
-        ultimo_aggiornamento=_formatta_data_breve(ultima_data),
+        ultimo_aggiornamento=_formatta_data_estesa(ultima_data),
+        ultimo_sondaggio=(
+            _formatta_data_estesa(ultima_data_sondaggio) if ultima_data_sondaggio else "—"
+        ),
         numero_sondaggi=_numero_sondaggi_nel_periodo(db, ultima_data, giorni_range),
         giorni_range=giorni_range,
         range_opzioni=range_opzioni,

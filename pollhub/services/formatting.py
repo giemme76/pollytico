@@ -13,6 +13,11 @@ MESI_ABBREVIATI_IT = {
     7: "lug", 8: "ago", 9: "set", 10: "ott", 11: "nov", 12: "dic",
 }
 
+MESI_ESTESI_IT = {
+    1: "Gennaio", 2: "Febbraio", 3: "Marzo", 4: "Aprile", 5: "Maggio", 6: "Giugno",
+    7: "Luglio", 8: "Agosto", 9: "Settembre", 10: "Ottobre", 11: "Novembre", 12: "Dicembre",
+}
+
 # Etichette brevi mostrate nelle card sondaggio (colonna CDX/CSX/M5S/TP):
 # se una coalizione non è mappata qui si usa la sigla della coalizione
 # stessa (o le prime 3 lettere del nome in maiuscolo) come fallback.
@@ -26,6 +31,10 @@ _ETICHETTE_BREVI_COALIZIONE = {
 
 def formatta_data_breve(d: date) -> str:
     return f"{d.day} {MESI_ABBREVIATI_IT[d.month]}"
+
+
+def formatta_data_estesa(d: date) -> str:
+    return f"{d.day} {MESI_ESTESI_IT[d.month]} {d.year}"
 
 
 def etichetta_breve_coalizione(nome: str, sigla: str | None) -> str:
