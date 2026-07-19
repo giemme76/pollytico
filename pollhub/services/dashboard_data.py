@@ -26,11 +26,11 @@ from pollhub.models.aggregate import Aggregate
 from pollhub.models.party import Coalition, Party
 from pollhub.models.poll import Poll, PollResult
 from pollhub.models.pollster import Pollster
+from pollhub.services.aggregation import PuntoSondaggio, media_pesata
 from pollhub.services.formatting import etichetta_breve_coalizione as _etichetta_breve_coalizione
 from pollhub.services.formatting import formatta_data_breve as _formatta_data_breve
 from pollhub.services.formatting import formatta_data_estesa as _formatta_data_estesa
 from pollhub.services.trend_helpers import bucket_affidabilita as _bucket_affidabilita
-from pollhub.services.trend_helpers import data_piu_vicina as _data_piu_vicina
 from pollhub.services.trend_helpers import delta_etichetta_colore as _delta_etichetta_colore
 
 # Finestre temporali selezionabili dal toggle "30gg / 90gg / 180gg".
@@ -177,57 +177,88 @@ def _opzioni_range(giorni_range: int) -> list[VoceRange]:
     ]
 
 
-def _totale_coalizioni_a_data(db: Session, data_riferimento: date) -> dict[str, float]:
-    righe = (
-        db.query(Aggregate.media_pesata, Coalition.nome)
-        .join(Party, Aggregate.party_id == Party.id)
-        .join(Coalition, Party.coalizione_id == Coalition.id)
-        .filter(Aggregate.data == data_riferimento)
-        .filter(Party.attivo.is_(True))
-        .filter(Coalition.attivo.is_(True))
-        .all()
-    )
-    totali: dict[str, float] = {}
-    for media_pesata, nome_coalizione in righe:
-        if media_pesata is None:
-            continue
-        totali[nome_coalizione] = totali.get(nome_coalizione, 0.0) + float(media_pesata)
-    return totali
-
-
-def _partiti_per_coalizione_a_data(
-    db: Session, data_riferimento: date
-) -> dict[str, list[RigaPartito]]:
-    """Dettaglio dei singoli partiti dietro ciascuna riga di
-    'Composizione coalizioni': stessa data e stesse tabelle di
-    `_totale_coalizioni_a_data`, ma senza sommare per coalizione, per
-    poter mostrare il contributo di ogni partito (richiesta esplicita
-    dell'utente dopo aver chiesto perché il CDX in dashboard sembrava
-    un blocco unico invece dei 5 partiti che lo compongono)."""
+def _punti_per_partito_finestra(
+    db: Session, fine: date, giorni: int
+) -> dict[int, list[PuntoSondaggio]]:
+    """Tutti i sondaggi attivi (per party_id) con data_rilevazione in
+    [fine - giorni, fine]: la base dati grezza su cui ricalcolare una
+    media pesata "vera" per la finestra selezionata (30/90/180gg),
+    invece di leggere da `aggregate` un unico valore già calcolato su
+    TUTTA la storia con decadimento continuo (che rendeva il selettore
+    30/90/180gg ininfluente sui numeri delle card — cambiava solo il
+    grafico "Andamento" e il conteggio sondaggi)."""
+    inizio = fine - timedelta(days=giorni)
     righe = (
         db.query(
-            Aggregate.media_pesata,
-            Party.sigla,
-            Party.colore,
-            Coalition.nome,
-            Coalition.colore,
+            PollResult.party_id,
+            PollResult.percentuale,
+            Poll.data_rilevazione,
+            Poll.campione,
+            Pollster.affidabilita,
         )
-        .join(Party, Aggregate.party_id == Party.id)
+        .join(Poll, PollResult.poll_id == Poll.id)
+        .join(Pollster, Poll.pollster_id == Pollster.id)
+        .filter(Poll.stato == "attivo")
+        .filter(Poll.data_rilevazione >= inizio)
+        .filter(Poll.data_rilevazione <= fine)
+        .all()
+    )
+    punti: dict[int, list[PuntoSondaggio]] = {}
+    for party_id, percentuale, data_rilevazione, campione, affidabilita in righe:
+        punti.setdefault(party_id, []).append(
+            PuntoSondaggio(
+                data_rilevazione=data_rilevazione,
+                percentuale=float(percentuale),
+                campione=campione,
+                affidabilita_istituto=(
+                    float(affidabilita) / 100 if affidabilita is not None else 1.0
+                ),
+            )
+        )
+    return punti
+
+
+def _valori_partiti_finestra(db: Session, fine: date, giorni: int) -> dict[int, float]:
+    """{party_id: media pesata}, ricalcolata dal vivo sui soli sondaggi
+    della finestra (vedi _punti_per_partito_finestra) — sostituisce la
+    lettura diretta di Aggregate.media_pesata per tutti gli usi
+    "valore attuale" della dashboard (card coalizioni, composizione,
+    liste indipendenti), che devono muoversi col selettore 30/90/180gg."""
+    punti_per_partito = _punti_per_partito_finestra(db, fine, giorni)
+    valori: dict[int, float] = {}
+    for party_id, punti in punti_per_partito.items():
+        valore = media_pesata(punti, oggi=fine)
+        if valore is not None:
+            valori[party_id] = valore
+    return valori
+
+
+def _partiti_per_coalizione_finestra(
+    db: Session, fine: date, giorni: int
+) -> dict[str, list[RigaPartito]]:
+    """Dettaglio dei singoli partiti dietro ciascuna riga di
+    'Coalizioni e liste principali', ricalcolato sulla stessa finestra
+    delle card in alto (stesso principio di `_valori_partiti_finestra`,
+    ma senza sommare per coalizione, per mostrare il contributo di ogni
+    partito)."""
+    valori = _valori_partiti_finestra(db, fine, giorni)
+    parties = (
+        db.query(Party, Coalition)
         .join(Coalition, Party.coalizione_id == Coalition.id)
-        .filter(Aggregate.data == data_riferimento)
         .filter(Party.attivo.is_(True))
         .filter(Coalition.attivo.is_(True))
         .all()
     )
     per_coalizione: dict[str, list[RigaPartito]] = {}
-    for media_pesata, sigla_partito, colore_partito, nome_coalizione, colore_coalizione in righe:
-        if media_pesata is None:
+    for party, coalizione in parties:
+        valore = valori.get(party.id)
+        if valore is None:
             continue
-        per_coalizione.setdefault(nome_coalizione, []).append(
+        per_coalizione.setdefault(coalizione.nome, []).append(
             RigaPartito(
-                sigla=sigla_partito,
-                valore=f"{float(media_pesata):.1f}",
-                colore=colore_partito or colore_coalizione or "#888888",
+                sigla=party.sigla,
+                valore=f"{valore:.1f}",
+                colore=party.colore or coalizione.colore or "#888888",
             )
         )
     for lista in per_coalizione.values():
@@ -235,35 +266,54 @@ def _partiti_per_coalizione_a_data(
     return per_coalizione
 
 
-def _liste_indipendenti_a_data(db: Session, data_riferimento: date) -> list[RigaComposizione]:
+def _liste_indipendenti_finestra(db: Session, fine: date, giorni: int) -> list[RigaComposizione]:
     """Partiti che non corrono in nessuna coalizione (es. Azione,
     Italia Viva, Futuro Nazionale: alleanze sciolte o mai formate per
     il 2026 — vedi la nota in schema.sql): in 'Coalizioni e liste
     principali' compaiono come riga singola alla pari di una
-    coalizione, invece di sparire semplicemente perché non sommati a
-    nessun totale di coalizione."""
-    righe = (
-        db.query(Aggregate.media_pesata, Party.nome, Party.colore)
-        .join(Party, Aggregate.party_id == Party.id)
+    coalizione, ricalcolata sulla stessa finestra selezionata."""
+    valori = _valori_partiti_finestra(db, fine, giorni)
+    parties = (
+        db.query(Party, Coalition)
         .outerjoin(Coalition, Party.coalizione_id == Coalition.id)
-        .filter(Aggregate.data == data_riferimento)
         .filter(Party.attivo.is_(True))
         .filter((Party.coalizione_id.is_(None)) | (Coalition.attivo.is_(False)))
         .all()
     )
     liste = []
-    for media_pesata, nome, colore in righe:
-        if media_pesata is None:
+    for party, _coalizione in parties:
+        valore = valori.get(party.id)
+        if valore is None:
             continue
-        liste.append(RigaComposizione(nome=nome, valore=f"{float(media_pesata):.1f}", colore=colore or "#888888"))
+        liste.append(RigaComposizione(nome=party.nome, valore=f"{valore:.1f}", colore=party.colore or "#888888"))
     return liste
 
 
-def _coalizioni_riepilogo(db: Session, ultima_data: date) -> list[CoalizioneRiepilogo]:
-    totali_oggi = _totale_coalizioni_a_data(db, ultima_data)
+def _totale_coalizioni_finestra(db: Session, fine: date, giorni: int) -> dict[str, float]:
+    valori = _valori_partiti_finestra(db, fine, giorni)
+    parties = (
+        db.query(Party, Coalition)
+        .join(Coalition, Party.coalizione_id == Coalition.id)
+        .filter(Party.attivo.is_(True))
+        .filter(Coalition.attivo.is_(True))
+        .all()
+    )
+    totali: dict[str, float] = {}
+    for party, coalizione in parties:
+        valore = valori.get(party.id)
+        if valore is None:
+            continue
+        totali[coalizione.nome] = totali.get(coalizione.nome, 0.0) + valore
+    return totali
 
-    data_30 = _data_piu_vicina(db, ultima_data - timedelta(days=30))
-    totali_30 = _totale_coalizioni_a_data(db, data_30) if data_30 else {}
+
+def _coalizioni_riepilogo(db: Session, ultima_data: date, giorni_range: int) -> list[CoalizioneRiepilogo]:
+    totali_oggi = _totale_coalizioni_finestra(db, ultima_data, giorni_range)
+    # Il confronto "vs 30gg" usa la stessa ampiezza di finestra ma
+    # ancorata un mese prima, cosi' il delta resta ben definito qualunque
+    # sia il range selezionato (non serve più cercare "la data più
+    # vicina": una finestra assorbe naturalmente i buchi nello storico).
+    totali_30 = _totale_coalizioni_finestra(db, ultima_data - timedelta(days=30), giorni_range)
 
     mappa_colore = {
         c.nome: c.colore for c in db.query(Coalition).filter(Coalition.attivo.is_(True)).all()
@@ -537,7 +587,7 @@ def carica_dashboard(db: Session, giorni_range: int = GIORNI_RANGE_DEFAULT) -> D
     range_opzioni = _opzioni_range(giorni_range)
 
     ultima_data = db.query(func.max(Aggregate.data)).scalar()
-    coalizioni = _coalizioni_riepilogo(db, ultima_data) if ultima_data is not None else []
+    coalizioni = _coalizioni_riepilogo(db, ultima_data, giorni_range) if ultima_data is not None else []
 
     if ultima_data is None or not coalizioni:
         # Nessun aggregato ancora calcolato, oppure il job notturno gira
@@ -560,7 +610,7 @@ def carica_dashboard(db: Session, giorni_range: int = GIORNI_RANGE_DEFAULT) -> D
     percorsi, linee_griglia, etichette_x, andamento_insufficiente = _grafico_coalizioni(
         db, ultima_data, giorni_range, mappa_colore
     )
-    partiti_per_coalizione = _partiti_per_coalizione_a_data(db, ultima_data)
+    partiti_per_coalizione = _partiti_per_coalizione_finestra(db, ultima_data, giorni_range)
     composizione = [
         RigaComposizione(
             nome=c.nome,
@@ -574,7 +624,7 @@ def carica_dashboard(db: Session, giorni_range: int = GIORNI_RANGE_DEFAULT) -> D
     # entrano nella stessa classifica delle coalizioni, non in una
     # sezione separata: da qui il titolo "Coalizioni e liste
     # principali" invece di "Composizione coalizioni".
-    composizione += _liste_indipendenti_a_data(db, ultima_data)
+    composizione += _liste_indipendenti_finestra(db, ultima_data, giorni_range)
     composizione.sort(key=lambda r: float(r.valore), reverse=True)
 
     ultima_data_sondaggio = _ultima_data_sondaggio(db)
