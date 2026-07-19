@@ -1,0 +1,7 @@
+# Dipendenze solo per sviluppo/test, NON da installare sull'hosting
+# cPanel di produzione (vedi DEPLOY_CPANEL.md): pytest e affini non
+# servono a far girare il sito, solo a verificarlo prima del deploy.
+-r requirements.txt
+
+pytest>=8.0
+httpx>=0.27
