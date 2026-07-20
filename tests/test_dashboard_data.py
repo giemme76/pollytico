@@ -11,6 +11,9 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from pollhub.models.aggregate import Aggregate
+from pollhub.models.party import Coalition, Party
+from pollhub.models.poll import Poll, PollResult
+from pollhub.models.pollster import Pollster
 from pollhub.services.dashboard_data import GIORNI_RANGE_DEFAULT, carica_dashboard
 from tests.conftest import crea_sondaggio
 
@@ -152,3 +155,102 @@ class TestUltimoSondaggioVsUltimoAggiornamento:
         assert dati.ultimo_aggiornamento == "19 Luglio 2026"
         assert dati.ultimo_sondaggio == "17 Luglio 2026"
         assert dati.ultimo_aggiornamento != dati.ultimo_sondaggio
+
+
+def _aggiungi_lista_indipendente(db_session, pollster, nome, sigla, colore, valore, giorni_totali=60, passo=5):
+    """Crea un partito senza coalizione (es. Azione) con uno storico di
+    sondaggi: usato per verificare che _top_forze_politiche unisca
+    correttamente coalizioni e liste indipendenti nello stesso
+    ordinamento (comportamento aggiunto per la 'quarta forza
+    politica' nelle card di riepilogo)."""
+    partito = Party(nome=nome, sigla=sigla, colore=colore, attivo=True, coalizione=None)
+    db_session.add(partito)
+    db_session.commit()
+    for i in range(0, giorni_totali, passo):
+        d = OGGI - timedelta(days=i)
+        crea_sondaggio(db_session, pollster, partito, d, valore)
+    return partito
+
+
+class TestForzePrincipali:
+    """Card di riepilogo in cima alla home: devono includere anche la
+    prima lista indipendente per valore (es. Azione), non solo le
+    coalizioni attive — a differenza di `dati.coalizioni`, che resta
+    solo-coalizioni per non toccare grafico/legenda 'Andamento'."""
+
+    def test_lista_indipendente_entra_tra_le_prime_4(self, db_session, fixture_base):
+        _popola_serie_crescente(db_session, fixture_base["pollster"], fixture_base["partito"])
+        _aggiungi_lista_indipendente(
+            db_session, fixture_base["pollster"], "Azione", "AZ", "#00a3e0", valore=3.5
+        )
+        dati = carica_dashboard(db_session, giorni_range=30)
+        nomi = [c.nome for c in dati.forze_principali]
+        assert "Azione" in nomi
+
+    def test_ordinate_per_valore_decrescente(self, db_session, fixture_base):
+        _popola_serie_crescente(db_session, fixture_base["pollster"], fixture_base["partito"])
+        _aggiungi_lista_indipendente(
+            db_session, fixture_base["pollster"], "Azione", "AZ", "#00a3e0", valore=3.5
+        )
+        dati = carica_dashboard(db_session, giorni_range=30)
+        valori = [float(c.valore) for c in dati.forze_principali]
+        assert valori == sorted(valori, reverse=True)
+
+    def test_limitate_a_top_n(self, db_session, fixture_base):
+        _popola_serie_crescente(db_session, fixture_base["pollster"], fixture_base["partito"])
+        for i, (nome, sigla) in enumerate([("Azione", "AZ"), ("Italia Viva", "IV"), ("Futuro Nazionale", "FN")]):
+            _aggiungi_lista_indipendente(
+                db_session, fixture_base["pollster"], nome, sigla, "#888888", valore=3.0 + i
+            )
+        dati = carica_dashboard(db_session, giorni_range=30)
+        assert len(dati.forze_principali) == 4
+
+    def test_coalizioni_restano_invariate_da_questa_modifica(self, db_session, fixture_base):
+        # dati.coalizioni deve continuare a contenere SOLO le coalizioni
+        # attive (usata dal grafico Andamento), anche con liste
+        # indipendenti presenti nel DB.
+        _popola_serie_crescente(db_session, fixture_base["pollster"], fixture_base["partito"])
+        _aggiungi_lista_indipendente(
+            db_session, fixture_base["pollster"], "Azione", "AZ", "#00a3e0", valore=3.5
+        )
+        dati = carica_dashboard(db_session, giorni_range=30)
+        nomi_coalizioni = [c.nome for c in dati.coalizioni]
+        assert "Azione" not in nomi_coalizioni
+
+
+class TestIndecisiAffluenza:
+    """Box 'Indecisi' e 'Affluenza probabile' in home: popolati
+    dall'ultima rilevazione (per data) che riporta questi due campi,
+    per ora solo sondaggi Demopolis (vedi
+    crawler/registro_nazionale_sondaggi.py)."""
+
+    def test_nessun_dato_i_campi_restano_none(self, db_session, fixture_base):
+        _popola_serie_crescente(db_session, fixture_base["pollster"], fixture_base["partito"])
+        dati = carica_dashboard(db_session, giorni_range=30)
+        assert dati.indecisi is None
+        assert dati.affluenza is None
+        assert dati.data_indecisi_affluenza is None
+
+    def test_ultima_rilevazione_popola_i_campi(self, db_session, fixture_base):
+        _popola_serie_crescente(db_session, fixture_base["pollster"], fixture_base["partito"])
+        demopolis = Pollster(nome="Demopolis", slug="demopolis", affidabilita=88.0)
+        db_session.add(demopolis)
+        db_session.commit()
+        poll_vecchio = Poll(
+            pollster=demopolis, data_rilevazione=date(2026, 4, 10), data_pubblicazione=date(2026, 4, 10),
+            stato="attivo", campione=1000, indecisi=18.0, affluenza=62.0,
+        )
+        poll_recente = Poll(
+            pollster=demopolis, data_rilevazione=date(2026, 6, 30), data_pubblicazione=date(2026, 6, 30),
+            stato="attivo", campione=1000, indecisi=17.0, affluenza=66.0,
+        )
+        db_session.add_all([poll_vecchio, poll_recente])
+        db_session.flush()
+        db_session.add(PollResult(poll_id=poll_recente.id, party_id=fixture_base["partito"].id, percentuale=30.0))
+        db_session.commit()
+
+        dati = carica_dashboard(db_session, giorni_range=30)
+        # Deve prendere la rilevazione più recente (30/06), non la più vecchia (10/04).
+        assert dati.indecisi == "17"
+        assert dati.affluenza == "66"
+        assert dati.data_indecisi_affluenza == "30 Giugno 2026"

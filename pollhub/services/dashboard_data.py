@@ -152,6 +152,13 @@ class DatiDashboard:
     giorni_range: int
     range_opzioni: list[VoceRange] = field(default_factory=list)
     coalizioni: list[CoalizioneRiepilogo] = field(default_factory=list)
+    # Le card di riepilogo in cima alla home: non solo le coalizioni
+    # attive, ma le prime 4 forze politiche in assoluto (coalizioni +
+    # liste indipendenti come Azione, Italia Viva, Futuro Nazionale,
+    # unite nello stesso ordinamento) — a differenza di `coalizioni`,
+    # che resta "solo coalizioni" perché serve anche alla legenda/colori
+    # del grafico Andamento, volutamente non toccato in questo cambio.
+    forze_principali: list[CoalizioneRiepilogo] = field(default_factory=list)
     percorsi: list[PercorsoCoalizione] = field(default_factory=list)
     linee_griglia: list[LineaGriglia] = field(default_factory=list)
     etichette_x: list[EtichettaX] = field(default_factory=list)
@@ -163,6 +170,12 @@ class DatiDashboard:
     composizione: list[RigaComposizione] = field(default_factory=list)
     affidabilita: list[RigaAffidabilita] = field(default_factory=list)
     sondaggi: list[SondaggioCard] = field(default_factory=list)
+    # Ultima rilevazione di indecisi/affluenza dichiarata da un istituto
+    # (per ora solo Demopolis, vedi crawler/registro_nazionale_sondaggi.py):
+    # None quando nessun sondaggio importato la riporta ancora.
+    indecisi: str | None = None
+    affluenza: str | None = None
+    data_indecisi_affluenza: str | None = None
 
 
 def _opzioni_range(giorni_range: int) -> list[VoceRange]:
@@ -355,6 +368,87 @@ def _coalizioni_riepilogo(db: Session, ultima_data: date, giorni_range: int) -> 
             )
         )
     return righe
+
+
+def _top_forze_politiche(
+    db: Session, ultima_data: date, giorni_range: int, top_n: int = 4
+) -> list[CoalizioneRiepilogo]:
+    """Le prime `top_n` forze politiche in assoluto per le card di
+    riepilogo in cima alla home: unisce coalizioni (sommate) e liste
+    indipendenti (Azione, Italia Viva, Futuro Nazionale, ...) nello
+    stesso ordinamento per valore, invece di mostrare solo le
+    coalizioni attive come faceva `_coalizioni_riepilogo` — quella
+    resta com'è perché usata anche per i colori/legenda del grafico
+    Andamento, volutamente non toccato qui."""
+    totali_oggi = _totale_coalizioni_finestra(db, ultima_data, giorni_range)
+    totali_precedenti = _totale_coalizioni_finestra(
+        db, ultima_data - timedelta(days=giorni_range), giorni_range
+    )
+    mappa_colore_coalizioni = {
+        c.nome: c.colore for c in db.query(Coalition).filter(Coalition.attivo.is_(True)).all()
+    }
+
+    voci: list[tuple[str, float, float | None, str]] = [
+        (nome, valore, totali_precedenti.get(nome), mappa_colore_coalizioni.get(nome) or "#888888")
+        for nome, valore in totali_oggi.items()
+    ]
+
+    valori_oggi_partiti = _valori_partiti_finestra(db, ultima_data, giorni_range)
+    valori_precedenti_partiti = _valori_partiti_finestra(
+        db, ultima_data - timedelta(days=giorni_range), giorni_range
+    )
+    parties_indipendenti = (
+        db.query(Party, Coalition)
+        .outerjoin(Coalition, Party.coalizione_id == Coalition.id)
+        .filter(Party.attivo.is_(True))
+        .filter((Party.coalizione_id.is_(None)) | (Coalition.attivo.is_(False)))
+        .all()
+    )
+    for party, _coalizione in parties_indipendenti:
+        valore = valori_oggi_partiti.get(party.id)
+        if valore is None:
+            continue
+        voci.append((party.nome, valore, valori_precedenti_partiti.get(party.id), party.colore or "#888888"))
+
+    voci.sort(key=lambda v: v[1], reverse=True)
+
+    righe = []
+    for nome, valore, valore_precedente, colore in voci[:top_n]:
+        delta = (valore - valore_precedente) if valore_precedente is not None else None
+        etichetta, colore_delta = _delta_etichetta_colore_periodo(delta)
+        righe.append(
+            CoalizioneRiepilogo(
+                nome=nome,
+                colore=colore,
+                valore=f"{valore:.1f}",
+                delta_etichetta=etichetta,
+                delta_colore=colore_delta,
+            )
+        )
+    return righe
+
+
+def _ultimo_indecisi_affluenza(db: Session) -> tuple[float | None, float | None, date | None]:
+    """L'ultima rilevazione (per data_rilevazione) che riporta indecisi
+    e/o affluenza: per ora solo sondaggi Demopolis dal registro
+    nazionale (vedi crawler/registro_nazionale_sondaggi.py), ma la
+    query non è ristretta all'istituto per restare valida se in futuro
+    altri istituti riporteranno questi dati."""
+    riga = (
+        db.query(Poll.indecisi, Poll.affluenza, Poll.data_rilevazione)
+        .filter(Poll.stato == "attivo")
+        .filter((Poll.indecisi.isnot(None)) | (Poll.affluenza.isnot(None)))
+        .order_by(Poll.data_rilevazione.desc())
+        .first()
+    )
+    if riga is None:
+        return None, None, None
+    indecisi, affluenza, data_rilevazione = riga
+    return (
+        float(indecisi) if indecisi is not None else None,
+        float(affluenza) if affluenza is not None else None,
+        data_rilevazione,
+    )
 
 
 def _serie_giornaliera_coalizioni(
@@ -649,6 +743,9 @@ def carica_dashboard(db: Session, giorni_range: int = GIORNI_RANGE_DEFAULT) -> D
     composizione.sort(key=lambda r: float(r.valore), reverse=True)
 
     ultima_data_sondaggio = _ultima_data_sondaggio(db)
+    forze_principali = _top_forze_politiche(db, ultima_data, giorni_range)
+
+    indecisi_val, affluenza_val, data_indecisi_affluenza = _ultimo_indecisi_affluenza(db)
 
     return DatiDashboard(
         ha_dati=True,
@@ -660,6 +757,7 @@ def carica_dashboard(db: Session, giorni_range: int = GIORNI_RANGE_DEFAULT) -> D
         giorni_range=giorni_range,
         range_opzioni=range_opzioni,
         coalizioni=coalizioni,
+        forze_principali=forze_principali,
         percorsi=percorsi,
         linee_griglia=linee_griglia,
         etichette_x=etichette_x,
@@ -667,4 +765,9 @@ def carica_dashboard(db: Session, giorni_range: int = GIORNI_RANGE_DEFAULT) -> D
         composizione=composizione,
         affidabilita=_affidabilita_istituti(db),
         sondaggi=_sondaggi_recenti(db),
+        indecisi=(f"{indecisi_val:.0f}" if indecisi_val is not None else None),
+        affluenza=(f"{affluenza_val:.0f}" if affluenza_val is not None else None),
+        data_indecisi_affluenza=(
+            _formatta_data_estesa(data_indecisi_affluenza) if data_indecisi_affluenza else None
+        ),
     )

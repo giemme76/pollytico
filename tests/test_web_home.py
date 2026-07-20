@@ -9,6 +9,9 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from pollhub.models.aggregate import Aggregate
+from pollhub.models.party import Party
+from pollhub.models.poll import Poll, PollResult
+from pollhub.models.pollster import Pollster
 from tests.conftest import crea_sondaggio
 
 
@@ -48,3 +51,41 @@ def test_date_aggiornamento_e_sondaggio_sotto_header(client, db_session, fixture
     r = client.get("/")
     assert "Ultimo aggiornamento" in r.text
     assert "Ultimo sondaggio" in r.text
+
+
+def test_quarta_forza_e_box_indecisi_affluenza_in_home(client, db_session, fixture_base):
+    oggi = date(2026, 7, 19)
+    for i in range(0, 60, 5):
+        d = oggi - timedelta(days=i)
+        crea_sondaggio(db_session, fixture_base["pollster"], fixture_base["partito"], d, 40.0)
+        db_session.add(Aggregate(party_id=fixture_base["partito"].id, data=d, media_pesata=40.0))
+
+    # Lista indipendente (senza coalizione): deve comparire tra le card
+    # di riepilogo come "quarta forza" accanto alle coalizioni.
+    azione = Party(nome="Azione", sigla="AZ", colore="#00a3e0", attivo=True, coalizione=None)
+    db_session.add(azione)
+    db_session.commit()
+    for i in range(0, 60, 5):
+        d = oggi - timedelta(days=i)
+        crea_sondaggio(db_session, fixture_base["pollster"], azione, d, 3.5)
+
+    # Sondaggio Demopolis con indecisi/affluenza, per i due box sotto le card.
+    demopolis = Pollster(nome="Demopolis", slug="demopolis", affidabilita=88.0)
+    db_session.add(demopolis)
+    db_session.commit()
+    poll_demo = Poll(
+        pollster=demopolis, data_rilevazione=date(2026, 6, 30), data_pubblicazione=date(2026, 6, 30),
+        stato="attivo", campione=1000, indecisi=17.0, affluenza=66.0,
+    )
+    db_session.add(poll_demo)
+    db_session.flush()
+    db_session.add(PollResult(poll_id=poll_demo.id, party_id=fixture_base["partito"].id, percentuale=40.0))
+    db_session.commit()
+
+    r = client.get("/")
+    assert r.status_code == 200
+    assert "Azione" in r.text
+    assert "Indecisi" in r.text
+    assert "Affluenza probabile" in r.text
+    assert "17" in r.text
+    assert "66" in r.text
