@@ -24,5 +24,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from a2wsgi import ASGIMiddleware  # noqa: E402
 
 from pollhub.api.main import app as _app_fastapi  # noqa: E402
+from pollhub.wsgi_forwarded import correggi_schema_forwarded  # noqa: E402
 
-application = ASGIMiddleware(_app_fastapi)
+# correggi_schema_forwarded corregge wsgi.url_scheme da X-Forwarded-Proto/HTTPS
+# PRIMA che l'ambiente arrivi ad a2wsgi: senza, le URL assolute generate da
+# FastAPI (canonical, og:url, og:image) su pollytico.it risultavano in
+# http:// invece di https:// pur essendo il sito servito in https — vedi
+# pollhub/wsgi_forwarded.py per i dettagli.
+application = correggi_schema_forwarded(ASGIMiddleware(_app_fastapi))

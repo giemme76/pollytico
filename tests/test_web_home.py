@@ -15,6 +15,16 @@ from pollhub.models.pollster import Pollster
 from tests.conftest import crea_sondaggio
 
 
+def test_box_descrizione_e_link_x_sempre_presente(client):
+    # Il box "cosa fa Pollytico" + link a X deve comparire sia nello
+    # stato vuoto (nessun dato) sia con dati, perché sta fuori dal
+    # blocco {% if dati.ha_dati %}.
+    r = client.get("/")
+    assert "Pollytico scansiona ogni giorno i sondaggi politici" in r.text
+    assert 'href="https://x.com/pollyticoit?s=11"' in r.text
+    assert "Seguici su X" in r.text
+
+
 def test_home_senza_dati_risponde_200(client):
     r = client.get("/")
     assert r.status_code == 200
