@@ -28,36 +28,46 @@
 <div class="ptc-sondaggi-grid" style="margin-bottom:18px;">
   {% for poll in dati.sondaggi %}
   <div style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:13px 14px;">
-    <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:5px;">
-      <span style="font-weight:700; font-size:14px;">{{ poll.istituto }}</span>
-      <span style="font-size:12px; color:#8a8880;">{{ poll.data }}</span>
+    <div id="ptc-condividi-sondaggio-{{ loop.index }}" style="background:#fff;">
+      <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:5px;">
+        <span style="font-weight:700; font-size:14px;">{{ poll.istituto }}</span>
+        <span style="font-size:12px; color:#8a8880;">{{ poll.data }}</span>
+      </div>
+      <div style="font-size:12px; color:#6b6a63; margin-bottom:10px;">
+        per {{ poll.committente }} · campione {{ poll.campione }} · {{ poll.metodo }}
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:6px;{% if poll.fonte or poll.url %} margin-bottom:8px;{% endif %}">
+        {% for r in poll.risultati %}
+        <span style="font-size:11.5px; background:#f6f4ef; border-radius:6px; padding:4px 7px;">
+          <span style="font-weight:700; color:{{ r.colore }};">{{ r.sigla }}</span>
+          <span style="color:#6b6a63;"> {{ r.valore }}%</span>
+        </span>
+        {% endfor %}
+        {% if poll.indecisi %}
+        <span style="font-size:11.5px; background:#f6f4ef; border-radius:6px; padding:4px 7px; color:#8a8880;">
+          Indecisi {{ poll.indecisi }}%
+        </span>
+        {% endif %}
+        {% if poll.affluenza %}
+        <span style="font-size:11.5px; background:#f6f4ef; border-radius:6px; padding:4px 7px; color:#8a8880;">
+          Affluenza {{ poll.affluenza }}%
+        </span>
+        {% endif %}
+      </div>
     </div>
-    <div style="font-size:12px; color:#6b6a63; margin-bottom:10px;">
-      per {{ poll.committente }} · campione {{ poll.campione }} · {{ poll.metodo }}
-    </div>
-    <div style="display:flex; flex-wrap:wrap; gap:6px;{% if poll.fonte or poll.url %} margin-bottom:8px;{% endif %}">
-      {% for r in poll.risultati %}
-      <span style="font-size:11.5px; background:#f6f4ef; border-radius:6px; padding:4px 7px;">
-        <span style="font-weight:700; color:{{ r.colore }};">{{ r.sigla }}</span>
-        <span style="color:#6b6a63;"> {{ r.valore }}%</span>
-      </span>
-      {% endfor %}
-      {% if poll.indecisi %}
-      <span style="font-size:11.5px; background:#f6f4ef; border-radius:6px; padding:4px 7px; color:#8a8880;">
-        Indecisi {{ poll.indecisi }}%
-      </span>
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+      {% if poll.url %}
+      <a href="{{ poll.url }}" target="_blank" rel="noopener" style="font-size:11.5px; color:#6b6a63; text-decoration:underline;">Fonte ↗</a>
+      {% elif poll.fonte %}
+      <span style="font-size:11.5px; color:#8a8880;">Fonte: {{ poll.fonte }}</span>
+      {% else %}
+      <span></span>
       {% endif %}
-      {% if poll.affluenza %}
-      <span style="font-size:11.5px; background:#f6f4ef; border-radius:6px; padding:4px 7px; color:#8a8880;">
-        Affluenza {{ poll.affluenza }}%
-      </span>
-      {% endif %}
+      <button type="button" class="ptc-btn-condividi" data-condividi-target="ptc-condividi-sondaggio-{{ loop.index }}" style="display:flex; align-items:center; gap:5px; flex:none; font-family:inherit; font-size:11px; font-weight:600; color:#1a1a1a; background:#fff; border:1px solid rgba(26,26,26,0.15); border-radius:999px; padding:4px 9px; white-space:nowrap; cursor:pointer;">
+        <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><line x1="8.2" y1="10.7" x2="15.8" y2="6.3"/><line x1="8.2" y1="13.3" x2="15.8" y2="17.7"/></svg>
+        <span class="ptc-btn-condividi-testo">Condividi</span>
+      </button>
     </div>
-    {% if poll.url %}
-    <a href="{{ poll.url }}" target="_blank" rel="noopener" style="font-size:11.5px; color:#6b6a63; text-decoration:underline;">Fonte ↗</a>
-    {% elif poll.fonte %}
-    <span style="font-size:11.5px; color:#8a8880;">Fonte: {{ poll.fonte }}</span>
-    {% endif %}
   </div>
   {% endfor %}
 </div>
