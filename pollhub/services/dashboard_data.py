@@ -35,7 +35,7 @@ from pollhub.services.trend_helpers import COLORE_MUTO, COLORE_NEGATIVO, COLORE_
 
 # Finestre temporali selezionabili dal toggle "30gg / 90gg / 180gg".
 GIORNI_RANGE_VALIDI = (30, 90, 180)
-GIORNI_RANGE_DEFAULT = 180
+GIORNI_RANGE_DEFAULT = 30
 
 # Colori del toggle range e dei badge affidabilità: allineati 1:1 al
 # mockup, non arbitrari.
