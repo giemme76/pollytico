@@ -195,18 +195,21 @@
           var file = new File([blob], 'pollytico.png', { type: 'image/png' });
 
           var paginaUrl = window.location.href;
-          // Il link viene messo anche dentro "text": alcune app di
-          // destinazione della Web Share API (es. alcuni client Android)
-          // leggono solo il campo "text" e ignorano "url" come campo
-          // separato, quindi conviene includerlo in entrambi.
+          // Il link va SOLO dentro "text", mai anche in "url" quando si
+          // condivide un file: molte app (WhatsApp, iMessage) generano
+          // un'anteprima automatica del link (fetchando l'og:image della
+          // pagina) quando è presente "url", che si somma al file appena
+          // catturato e sembra "un secondo screenshot" — ed essendo
+          // un'anteprima visuale, il link testuale spesso non si vede
+          // nemmeno. Con solo "text" resta un unico allegato (l'immagine)
+          // più il link scritto per esteso, leggibile e cliccabile.
           var testoCondivisione = 'Media pesata dei sondaggi politici italiani, aggiornata ogni giorno. ' + paginaUrl;
 
           if (navigator.canShare && navigator.canShare({ files: [file] })) {
             navigator.share({
               files: [file],
               title: 'Pollytico — Media nazionale dei sondaggi',
-              text: testoCondivisione,
-              url: paginaUrl
+              text: testoCondivisione
             }).catch(function () {}).finally(ripristina);
           } else {
             var url = URL.createObjectURL(blob);
