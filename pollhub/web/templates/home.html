@@ -71,10 +71,12 @@
 
 {% else %}
 
-<div style="margin-bottom:20px;">
+<div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin-bottom:20px;">
   <h1 style="font-family:'Source Serif 4',serif; font-size:25px; font-weight:600; margin:0 0 6px; letter-spacing:-0.01em; line-height:1.15;">Media nazionale dei sondaggi</h1>
-  <p style="margin:0 0 4px; color:#6b6a63; font-size:13.5px;">Media pesata di {{ dati.numero_sondaggi }} sondaggi &middot; ultimi {{ dati.giorni_range }}gg</p>
-  <p style="margin:0; color:#8a8880; font-size:11.5px;">Ultimo aggiornamento: {{ dati.ultimo_aggiornamento }} &middot; Ultimo sondaggio: {{ dati.ultimo_sondaggio }}</p>
+  <button type="button" id="ptc-btn-condividi" style="display:flex; align-items:center; gap:6px; flex:none; font-family:inherit; font-size:12.5px; font-weight:600; color:#1a1a1a; background:#fff; border:1px solid rgba(26,26,26,0.15); border-radius:999px; padding:7px 12px; white-space:nowrap; cursor:pointer; margin-top:2px;">
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><line x1="8.2" y1="10.7" x2="15.8" y2="6.3"/><line x1="8.2" y1="13.3" x2="15.8" y2="17.7"/></svg>
+    <span id="ptc-btn-condividi-testo">Condividi</span>
+  </button>
 </div>
 
 <div style="display:flex; gap:8px; margin-bottom:18px;">
@@ -83,37 +85,44 @@
   {% endfor %}
 </div>
 
-<section class="ptc-coalizioni-grid">
-  {% for c in dati.forze_principali %}
-  <div style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:14px 14px 12px;">
-    <div style="display:flex; align-items:center; gap:7px; margin-bottom:8px;">
-      <span style="width:8px; height:8px; border-radius:50%; background:{{ c.colore }}; flex:none;"></span>
-      <span style="font-size:11px; font-weight:600; color:#4d4c46; text-transform:uppercase; letter-spacing:0.02em;">{{ c.nome }}</span>
-    </div>
-    <div style="font-family:'Source Serif 4',serif; font-size:26px; font-weight:600; line-height:1;">{{ c.valore }}<span style="font-size:14px; color:#8a8880;">%</span></div>
-    <div style="font-size:12px; margin-top:6px; color:{{ c.delta_colore }};">{{ c.delta_etichetta }}</div>
-  </div>
-  {% endfor %}
-</section>
+<div id="ptc-condividi-area" style="background:#f6f4ef; padding:2px; margin-bottom:22px;">
+  <p style="margin:0 0 4px; color:#6b6a63; font-size:13.5px;">Media pesata di {{ dati.numero_sondaggi }} sondaggi &middot; ultimi {{ dati.giorni_range }}gg</p>
+  <p style="margin:0 0 16px; color:#8a8880; font-size:11.5px;">Ultimo aggiornamento: {{ dati.ultimo_aggiornamento }} &middot; Ultimo sondaggio: {{ dati.ultimo_sondaggio }}</p>
 
-{% if dati.indecisi or dati.affluenza %}
-<section style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:22px;">
-  {% if dati.indecisi %}
-  <div style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:14px 14px 12px;">
-    <div style="font-size:11px; font-weight:600; color:#4d4c46; text-transform:uppercase; letter-spacing:0.02em; margin-bottom:8px;">Indecisi</div>
-    <div style="font-family:'Source Serif 4',serif; font-size:26px; font-weight:600; line-height:1;">{{ dati.indecisi }}<span style="font-size:14px; color:#8a8880;">%</span></div>
-    <div style="font-size:11.5px; margin-top:6px; color:#8a8880;">ultima rilevazione: {{ dati.data_indecisi_affluenza }}</div>
-  </div>
+  <section class="ptc-coalizioni-grid">
+    {% for c in dati.forze_principali %}
+    <div style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:14px 14px 12px;">
+      <div style="display:flex; align-items:center; gap:7px; margin-bottom:8px;">
+        <span style="width:8px; height:8px; border-radius:50%; background:{{ c.colore }}; flex:none;"></span>
+        <span style="font-size:11px; font-weight:600; color:#4d4c46; text-transform:uppercase; letter-spacing:0.02em;">{{ c.nome }}</span>
+      </div>
+      <div style="font-family:'Source Serif 4',serif; font-size:26px; font-weight:600; line-height:1;">{{ c.valore }}<span style="font-size:14px; color:#8a8880;">%</span></div>
+      <div style="font-size:12px; margin-top:6px; color:{{ c.delta_colore }};">{{ c.delta_etichetta }}</div>
+    </div>
+    {% endfor %}
+  </section>
+
+  {% if dati.indecisi or dati.affluenza %}
+  <section style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
+    {% if dati.indecisi %}
+    <div style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:14px 14px 12px;">
+      <div style="font-size:11px; font-weight:600; color:#4d4c46; text-transform:uppercase; letter-spacing:0.02em; margin-bottom:8px;">Indecisi</div>
+      <div style="font-family:'Source Serif 4',serif; font-size:26px; font-weight:600; line-height:1;">{{ dati.indecisi }}<span style="font-size:14px; color:#8a8880;">%</span></div>
+      <div style="font-size:11.5px; margin-top:6px; color:#8a8880;">ultima rilevazione: {{ dati.data_indecisi_affluenza }}</div>
+    </div>
+    {% endif %}
+    {% if dati.affluenza %}
+    <div style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:14px 14px 12px;">
+      <div style="font-size:11px; font-weight:600; color:#4d4c46; text-transform:uppercase; letter-spacing:0.02em; margin-bottom:8px;">Affluenza probabile</div>
+      <div style="font-family:'Source Serif 4',serif; font-size:26px; font-weight:600; line-height:1;">{{ dati.affluenza }}<span style="font-size:14px; color:#8a8880;">%</span></div>
+      <div style="font-size:11.5px; margin-top:6px; color:#8a8880;">ultima rilevazione: {{ dati.data_indecisi_affluenza }}</div>
+    </div>
+    {% endif %}
+  </section>
   {% endif %}
-  {% if dati.affluenza %}
-  <div style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:14px 14px 12px;">
-    <div style="font-size:11px; font-weight:600; color:#4d4c46; text-transform:uppercase; letter-spacing:0.02em; margin-bottom:8px;">Affluenza probabile</div>
-    <div style="font-family:'Source Serif 4',serif; font-size:26px; font-weight:600; line-height:1;">{{ dati.affluenza }}<span style="font-size:14px; color:#8a8880;">%</span></div>
-    <div style="font-size:11.5px; margin-top:6px; color:#8a8880;">ultima rilevazione: {{ dati.data_indecisi_affluenza }}</div>
-  </div>
-  {% endif %}
-</section>
-{% endif %}
+
+  <p style="margin:6px 2px 0; color:#8a8880; font-size:11px;">pollytico.it</p>
+</div>
 
 {% if dati.percorsi or dati.andamento_insufficiente %}
 <section style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:18px 16px 14px; margin-bottom:22px;">
@@ -232,4 +241,56 @@
 </section>
 
 {% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script>
+(function () {
+  var bottone = document.getElementById('ptc-btn-condividi');
+  var area = document.getElementById('ptc-condividi-area');
+  if (!bottone || !area || typeof html2canvas === 'undefined') return;
+
+  var etichetta = document.getElementById('ptc-btn-condividi-testo');
+  var etichettaOriginale = etichetta.textContent;
+
+  bottone.addEventListener('click', function () {
+    bottone.disabled = true;
+    etichetta.textContent = 'Un attimo…';
+
+    html2canvas(area, { backgroundColor: '#f6f4ef', scale: 2, useCORS: true }).then(function (canvas) {
+      canvas.toBlob(function (blob) {
+        if (!blob) { ripristina(); return; }
+        var file = new File([blob], 'pollytico.png', { type: 'image/png' });
+
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          navigator.share({
+            files: [file],
+            title: 'Pollytico — Media nazionale dei sondaggi',
+            text: 'Media pesata dei sondaggi politici italiani, aggiornata ogni giorno.',
+            url: window.location.href
+          }).catch(function () {}).finally(ripristina);
+        } else {
+          var url = URL.createObjectURL(blob);
+          var link = document.createElement('a');
+          link.href = url;
+          link.download = 'pollytico.png';
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          URL.revokeObjectURL(url);
+          ripristina();
+        }
+      }, 'image/png');
+    }).catch(function () {
+      ripristina();
+    });
+
+    function ripristina() {
+      bottone.disabled = false;
+      etichetta.textContent = etichettaOriginale;
+    }
+  });
+})();
+</script>
 {% endblock %}

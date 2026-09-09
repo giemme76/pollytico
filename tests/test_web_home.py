@@ -63,6 +63,25 @@ def test_date_aggiornamento_e_sondaggio_sotto_header(client, db_session, fixture
     assert "Ultimo sondaggio" in r.text
 
 
+def test_bottone_condividi_presente_con_dati(client, db_session, fixture_base):
+    oggi = date(2026, 7, 19)
+    crea_sondaggio(db_session, fixture_base["pollster"], fixture_base["partito"], oggi - timedelta(days=5), 40.0)
+    db_session.add(Aggregate(party_id=fixture_base["partito"].id, data=oggi, media_pesata=40.0))
+    db_session.commit()
+
+    r = client.get("/")
+    assert 'id="ptc-btn-condividi"' in r.text
+    assert 'id="ptc-condividi-area"' in r.text
+    assert "html2canvas" in r.text
+
+
+def test_bottone_condividi_assente_senza_dati(client):
+    # Stato vuoto: niente card da catturare, il bottone non deve
+    # comparire (evita un click che catturerebbe un'area inesistente).
+    r = client.get("/")
+    assert 'id="ptc-btn-condividi"' not in r.text
+
+
 def test_quarta_forza_e_box_indecisi_affluenza_in_home(client, db_session, fixture_base):
     oggi = date(2026, 7, 19)
     for i in range(0, 60, 5):
