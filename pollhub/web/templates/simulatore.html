@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block titolo %}Pollytico — Simulatore elettorale{% endblock %}
-{% block meta_descrizione %}Simulatore elettorale con la legge Rosatellum bis: alloca i seggi di Camera e Senato a partire dai sondaggi attuali o da percentuali personalizzate.{% endblock %}
+{% block meta_descrizione %}Simulatore elettorale con la nuova legge elettorale (Stabilicum, premio di maggioranza al 42%): alloca i seggi di Camera e Senato a partire dai sondaggi attuali o da percentuali personalizzate.{% endblock %}
 {% block header_destra %}{{ dati.legge_elettorale }}{% endblock %}
 
 {% block extra_head %}
@@ -78,6 +78,9 @@
         {% if dati.maggioranza_assoluta %}Maggioranza assoluta raggiunta{% else %}Nessuna maggioranza assoluta{% endif %}
         ({{ dati.totale_camera // 2 + 1 }} seggi su {{ dati.totale_camera }} necessari)
       </p>
+      <p style="margin:4px 0 0; font-size:12px; color:#8a8880;">
+        {% if dati.premio_maggioranza %}Premio di maggioranza scattato (almeno 42% dei voti).{% else %}Premio di maggioranza non scattato (nessuno raggiunge il 42%): proporzionale puro.{% endif %}
+      </p>
       {% else %}
       <p style="margin:0; font-size:13px; color:#6b6a63;">Nessun partito supera le soglie di sbarramento con questi valori.</p>
       {% endif %}
@@ -113,10 +116,11 @@
 
 <p style="font-size:11px; color:#8a8880; line-height:1.6; margin-top:18px;">
   Semplificazioni dichiarate: il riparto proporzionale è calcolato a livello nazionale
-  (non collegio per collegio); i {{ dati.seggi_camera_non_simulati }} seggi Camera e
+  (non per circoscrizione); il premio (+70 Camera, +35 Senato, tetto 220 e 113) scatta
+  con almeno il 42% dei voti, assunto uguale in entrambe le Camere; i
+  {{ dati.seggi_camera_non_simulati }} seggi Camera e
   {{ dati.seggi_senato_non_simulati }} seggi Senato di Valle d'Aosta ed estero non sono
-  simulati; i collegi uninominali sono stimati con la cube law, non tarata su dati
-  elettorali italiani reali.
+  simulati; preferenze e capilista bloccati non incidono sul riparto tra partiti.
 </p>
 
 {% endif %}

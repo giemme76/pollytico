@@ -3,13 +3,11 @@
 La legge elettorale italiana cambia nel tempo: per questo la logica di
 conversione voti -> seggi è isolata dietro l'interfaccia `ElectoralLaw`,
 mai hard-coded dentro il simulatore. All'11 luglio 2026 la legge in
-vigore è ancora il Rosatellum bis (L. 165/2017): la riforma discussa in
-Parlamento (sistema proporzionale con premio di maggioranza, nota come
-"Melonellum") ha avuto il via libera della Camera ma non è ancora legge
-in attesa del passaggio al Senato, previsto in autunno 2026. Quando
-sarà approvata definitivamente basterà aggiungere una nuova
-implementazione e cambiare `elections.legge_elettorale`, senza toccare
-il resto del simulatore.
+vigore era il Rosatellum bis (L. 165/2017); l'8 ottobre 2026 la Camera ha
+approvato in via definitiva la riforma (proporzionale con premio di
+maggioranza, "Stabilicum"/"Melonellum"), implementata in `StabilicumLaw`
+e usata di default dalla pagina Simulatore. Il Rosatellum resta
+disponibile per confronti/storico.
 """
 
 from __future__ import annotations
@@ -183,6 +181,7 @@ class RosatellumBisLaw(ElectoralLaw):
         coalizioni: dict[str, str] | None,
         seggi_uninominali: int,
         seggi_proporzionali: int,
+        ramo: str = "camera",
     ) -> dict[str, int]:
         voti_gruppo, mappa_gruppo = self._raggruppa_per_coalizione(percentuali, coalizioni)
         ammessi = self._liste_ammesse(percentuali, mappa_gruppo, voti_gruppo)
@@ -212,11 +211,11 @@ class RosatellumBisLaw(ElectoralLaw):
     ) -> RisultatoSimulazione:
         seggi_camera = self._alloca_ramo(
             percentuali_partiti, coalizioni_partiti,
-            self.SEGGI_CAMERA_UNINOMINALI, self.SEGGI_CAMERA_PROPORZIONALI,
+            self.SEGGI_CAMERA_UNINOMINALI, self.SEGGI_CAMERA_PROPORZIONALI, "camera",
         )
         seggi_senato = self._alloca_ramo(
             percentuali_partiti, coalizioni_partiti,
-            self.SEGGI_SENATO_UNINOMINALI, self.SEGGI_SENATO_PROPORZIONALI,
+            self.SEGGI_SENATO_UNINOMINALI, self.SEGGI_SENATO_PROPORZIONALI, "senato",
         )
 
         _, mappa_gruppo = self._raggruppa_per_coalizione(percentuali_partiti, coalizioni_partiti)
@@ -251,10 +250,98 @@ class RosatellumBisLaw(ElectoralLaw):
         )
 
 
+class StabilicumLaw(RosatellumBisLaw):
+    """Nuova legge elettorale (Stabilicum/"Melonellum"), approvata in via
+    definitiva dalla Camera l'8 ottobre 2026: proporzionale con premio di
+    maggioranza. Riusa raggruppamento in coalizioni e soglie del
+    Rosatellum (3% liste, 10% coalizioni).
+
+    Regole modellate:
+    - tutti i seggi simulati (392 Camera, 196 Senato) sono proporzionali,
+      senza collegi uninominali (restano 8 + 4 di Valle d'Aosta/estero);
+    - premio alla lista/coalizione con almeno il 42% dei voti: +70 seggi
+      Camera, +35 Senato, con tetto di 220 deputati e 113 senatori;
+    - il premio scatta solo se il 42% è raggiunto in ENTRAMBE le Camere;
+      qui i sondaggi sono nazionali, quindi la percentuale vale per
+      entrambe. Sotto il 42%: proporzionale puro.
+
+    ASSUNZIONI da verificare sul testo in Gazzetta Ufficiale:
+    1. il premio è prelevato dagli stessi seggi proporzionali (totale
+       fisso 400/200), gli altri gruppi si dividono i seggi restanti;
+    2. riparto nazionale con quoziente naturale e maggiori resti;
+    3. le liste in coalizione sotto il 3% non ottengono seggi propri
+       (come nel Rosatellum), ma i loro voti contano per la coalizione
+       (la norma "anticespugli" è stata eliminata);
+    4. preferenze e capilista bloccati non influiscono sul riparto tra
+       partiti; il vincolo del tetto non si applica a Estero/V. d'Aosta.
+    """
+
+    nome = "stabilicum"
+
+    SOGLIA_PREMIO = 42.0
+
+    SEGGI_CAMERA_UNINOMINALI = 0
+    SEGGI_CAMERA_PROPORZIONALI = 392
+    SEGGI_SENATO_UNINOMINALI = 0
+    SEGGI_SENATO_PROPORZIONALI = 196
+
+    PREMIO = {"camera": 70, "senato": 35}
+    TETTO = {"camera": 220, "senato": 113}
+
+    def _gruppo_premiato(self, voti_gruppo: dict[str, float]) -> str | None:
+        candidati = {g: v for g, v in voti_gruppo.items() if v >= self.SOGLIA_PREMIO}
+        return max(candidati, key=candidati.get) if candidati else None
+
+    def _alloca_ramo(
+        self,
+        percentuali: dict[str, float],
+        coalizioni: dict[str, str] | None,
+        seggi_uninominali: int,
+        seggi_proporzionali: int,
+        ramo: str = "camera",
+    ) -> dict[str, int]:
+        voti_gruppo, mappa_gruppo = self._raggruppa_per_coalizione(percentuali, coalizioni)
+        ammessi = self._liste_ammesse(percentuali, mappa_gruppo, voti_gruppo)
+        if not ammessi:
+            return {}
+
+        gruppo_premiato = self._gruppo_premiato(voti_gruppo)
+        puro = _hare_maggiori_resti(ammessi, seggi_proporzionali)
+        if gruppo_premiato is None:
+            return puro
+
+        partiti_vincitori = {p: v for p, v in ammessi.items() if mappa_gruppo[p] == gruppo_premiato}
+        if not partiti_vincitori:
+            return puro
+
+        seggi_puri = sum(puro[p] for p in partiti_vincitori)
+        seggi_vincitore = max(seggi_puri, min(seggi_puri + self.PREMIO[ramo], self.TETTO[ramo]))
+
+        altri = {p: v for p, v in ammessi.items() if p not in partiti_vincitori}
+        if not altri:
+            seggi_vincitore = seggi_proporzionali
+        risultato = _hare_maggiori_resti(partiti_vincitori, seggi_vincitore)
+        risultato.update(_hare_maggiori_resti(altri, seggi_proporzionali - seggi_vincitore))
+        return risultato
+
+    def alloca_seggi(
+        self,
+        percentuali_partiti: dict[str, float],
+        coalizioni_partiti: dict[str, str] | None = None,
+    ) -> RisultatoSimulazione:
+        risultato = super().alloca_seggi(percentuali_partiti, coalizioni_partiti)
+        voti_gruppo, _ = self._raggruppa_per_coalizione(percentuali_partiti, coalizioni_partiti)
+        premiato = self._gruppo_premiato(voti_gruppo)
+        risultato.dettaglio["premio_maggioranza"] = premiato is not None
+        risultato.dettaglio["gruppo_premiato"] = premiato.replace("__solo__", "") if premiato else None
+        return risultato
+
+
 def get_electoral_law(nome: str) -> ElectoralLaw:
     """Factory: seleziona l'implementazione in base a elections.legge_elettorale."""
     registro: dict[str, type[ElectoralLaw]] = {
         "rosatellum_bis": RosatellumBisLaw,
+        "stabilicum": StabilicumLaw,
     }
     if nome not in registro:
         raise ValueError(f"Legge elettorale sconosciuta: {nome}")

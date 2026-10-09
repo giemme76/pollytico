@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from pollhub.models.aggregate import Aggregate
 from pollhub.models.party import Coalition, Party
-from pollhub.services.simulator import RosatellumBisLaw
+from pollhub.services.simulator import StabilicumLaw
 from pollhub.services.trend_helpers import valori_partiti_a_data
 
 _NOME_GRUPPO_INDIPENDENTI = "Liste indipendenti"
@@ -56,6 +56,7 @@ class DatiSimulatore:
     totale_senato: int = 0
     seggi_camera_non_simulati: int = 0
     seggi_senato_non_simulati: int = 0
+    premio_maggioranza: bool = False
 
 
 def _parti_attive_con_coalizione(db: Session) -> list[tuple[Party, Coalition | None]]:
@@ -76,7 +77,7 @@ def carica_simulatore(db: Session, override: dict[str, float] | None = None) -> 
 
     parties = _parti_attive_con_coalizione(db)
     if not parties:
-        return DatiSimulatore(ha_dati=False, legge_elettorale=RosatellumBisLaw.nome)
+        return DatiSimulatore(ha_dati=False, legge_elettorale=StabilicumLaw.nome)
 
     ultima_data = db.query(func.max(Aggregate.data)).scalar()
     valori_correnti = valori_partiti_a_data(db, ultima_data) if ultima_data else {}
@@ -119,7 +120,7 @@ def carica_simulatore(db: Session, override: dict[str, float] | None = None) -> 
         ordine_gruppi.append(_NOME_GRUPPO_INDIPENDENTI)
     gruppi_form = [gruppi_per_nome[n] for n in ordine_gruppi]
 
-    legge = RosatellumBisLaw()
+    legge = StabilicumLaw()
     risultato = legge.alloca_seggi(percentuali, coalizioni_partiti)
 
     mappa_nome_partito = {party.sigla: party.nome for party, _ in parties}
@@ -177,7 +178,8 @@ def carica_simulatore(db: Session, override: dict[str, float] | None = None) -> 
 
     return DatiSimulatore(
         ha_dati=True,
-        legge_elettorale="Rosatellum bis (L. 165/2017)",
+        legge_elettorale="Stabilicum (2026)",
+        premio_maggioranza=risultato.dettaglio.get("premio_maggioranza", False),
         gruppi_form=gruppi_form,
         per_coalizione=per_coalizione,
         per_partito=per_partito,
