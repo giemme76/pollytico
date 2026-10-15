@@ -21,6 +21,12 @@ from pathlib import Path
 # `import pollhub` funzioni indipendentemente dalla configurazione.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+# Su hosting condiviso le variabili (DB, chiavi) stanno nel .env della root
+# dell'app: Passenger non lo legge da solo.
+from dotenv import load_dotenv  # noqa: E402
+
+load_dotenv(Path(__file__).resolve().parent / ".env")
+
 from a2wsgi import ASGIMiddleware  # noqa: E402
 
 from pollhub.api.main import app as _app_fastapi  # noqa: E402
