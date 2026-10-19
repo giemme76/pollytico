@@ -73,7 +73,7 @@
 
 <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin-bottom:20px;">
   <h1 style="font-family:'Source Serif 4',serif; font-size:25px; font-weight:600; margin:0 0 6px; letter-spacing:-0.01em; line-height:1.15;">Media nazionale dei sondaggi</h1>
-  <button type="button" class="ptc-btn-condividi" data-condividi-target="ptc-condividi-area" data-condividi-titolo="Media nazionale · ultimi {{ dati.giorni_range }}gg" style="display:flex; align-items:center; gap:6px; flex:none; font-family:inherit; font-size:12.5px; font-weight:600; color:#1a1a1a; background:#fff; border:1px solid rgba(26,26,26,0.15); border-radius:999px; padding:7px 12px; white-space:nowrap; cursor:pointer; margin-top:2px;">
+  <button type="button" class="ptc-btn-condividi" data-condividi-target="ptc-condividi-area" style="display:flex; align-items:center; gap:6px; flex:none; font-family:inherit; font-size:12.5px; font-weight:600; color:#1a1a1a; background:#fff; border:1px solid rgba(26,26,26,0.15); border-radius:999px; padding:7px 12px; white-space:nowrap; cursor:pointer; margin-top:2px;">
     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><line x1="8.2" y1="10.7" x2="15.8" y2="6.3"/><line x1="8.2" y1="13.3" x2="15.8" y2="17.7"/></svg>
     <span class="ptc-btn-condividi-testo">Condividi</span>
   </button>
@@ -121,8 +121,7 @@
   </section>
   {% endif %}
 
-  <!-- il "pollytico.it" in fondo allo screenshot lo aggiunge lo script di
-       condivisione (base.html) -->
+  <p style="margin:6px 2px 0; color:#8a8880; font-size:11px;">pollytico.it</p>
 </div>
 
 {% if dati.percorsi or dati.andamento_insufficiente %}
@@ -177,7 +176,7 @@
     <div>
       <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin-bottom:14px;">
         <h2 style="font-family:'Source Serif 4',serif; font-size:16.5px; font-weight:600; margin:0;">Coalizioni e liste principali</h2>
-        <button type="button" class="ptc-btn-condividi" data-condividi-target="ptc-condividi-area-composizione" data-condividi-titolo="Coalizioni e liste principali" style="display:flex; align-items:center; gap:6px; flex:none; font-family:inherit; font-size:12px; font-weight:600; color:#1a1a1a; background:#fff; border:1px solid rgba(26,26,26,0.15); border-radius:999px; padding:6px 10px; white-space:nowrap; cursor:pointer;">
+        <button type="button" class="ptc-btn-condividi" data-condividi-target="ptc-condividi-area-composizione" style="display:flex; align-items:center; gap:6px; flex:none; font-family:inherit; font-size:12px; font-weight:600; color:#1a1a1a; background:#fff; border:1px solid rgba(26,26,26,0.15); border-radius:999px; padding:6px 10px; white-space:nowrap; cursor:pointer;">
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><line x1="8.2" y1="10.7" x2="15.8" y2="6.3"/><line x1="8.2" y1="13.3" x2="15.8" y2="17.7"/></svg>
           <span class="ptc-btn-condividi-testo">Condividi</span>
         </button>

@@ -173,53 +173,6 @@
 (function () {
   if (typeof html2canvas === 'undefined') return;
 
-  var URL_LOGO = "{{ request.url_for('static', path='pollytico-logo.png') }}";
-
-  // Override del tema chiaro -> scuro, applicati solo al clone. Le regole
-  // mirano agli stili inline esistenti (i colori di partiti/delta restano).
-  var CSS_SCURO =
-    '[data-ptc-scuro] { background:#0b1118 !important; color:#e6ebf1 !important; padding:22px 18px 16px !important; }' +
-    '[data-ptc-scuro] [style*="background:#fff"] { background:#131c27 !important; border-color:rgba(255,255,255,0.09) !important; }' +
-    '[data-ptc-scuro] [style*="background:#f6f4ef"] { background:#1b2634 !important; }' +
-    '[data-ptc-scuro] [style*="rgba(26,26,26,0.06)"] { background:rgba(255,255,255,0.1) !important; }' +
-    '[data-ptc-scuro] [style*="rgba(26,26,26,0.1)"] { border-color:rgba(255,255,255,0.09) !important; }' +
-    '[data-ptc-scuro] [style*="color:#1a1a1a"] { color:#e6ebf1 !important; }' +
-    '[data-ptc-scuro] [style*="color:#4d4c46"] { color:#c3ccd7 !important; }' +
-    '[data-ptc-scuro] [style*="color:#6b6a63"] { color:#a3afbd !important; }' +
-    '[data-ptc-scuro] [style*="color:#8a8880"] { color:#8493a5 !important; }';
-
-  function vestiScreenshot(doc, area, titolo) {
-    var stile = doc.createElement('style');
-    stile.textContent = CSS_SCURO;
-    doc.head.appendChild(stile);
-    area.setAttribute('data-ptc-scuro', '1');
-    area.style.margin = '0';
-
-    var oggi = new Date();
-    var data = ('0' + oggi.getDate()).slice(-2) + '/' + ('0' + (oggi.getMonth() + 1)).slice(-2) + '/' + String(oggi.getFullYear()).slice(-2);
-
-    // Intestazione: logo centrato (su targhetta chiara, il logo ha testo
-    // scuro) + riga titolo / data, come nelle card di Bettino.
-    var testa = doc.createElement('div');
-    testa.innerHTML =
-      '<div style="text-align:center; margin-bottom:16px;">' +
-        '<span style="display:inline-block; background:#f6f4ef; border-radius:12px; padding:8px 18px;">' +
-          '<img src="' + URL_LOGO + '" crossorigin="anonymous" alt="Pollytico" style="height:34px; width:auto; display:block;">' +
-        '</span>' +
-      '</div>' +
-      '<div style="display:flex; justify-content:space-between; font-size:11px; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; color:#8493a5; padding-bottom:12px; margin-bottom:14px; border-bottom:1px solid rgba(255,255,255,0.09);">' +
-        '<span></span><span>Aggiornata il ' + data + '</span>' +
-      '</div>';
-    testa.querySelector('div:nth-child(2) span').textContent = titolo;
-    area.insertBefore(testa, area.firstChild);
-
-    // Piè di pagina con il dominio (sostituisce eventuali didascalie).
-    var piede = doc.createElement('div');
-    piede.style.cssText = 'text-align:right; margin-top:14px; font-size:12px; font-weight:600; color:#8493a5;';
-    piede.textContent = 'pollytico.it';
-    area.appendChild(piede);
-  }
-
   document.querySelectorAll('.ptc-btn-condividi').forEach(function (bottone) {
     var area = document.getElementById(bottone.dataset.condividiTarget);
     var etichetta = bottone.querySelector('.ptc-btn-condividi-testo');
@@ -236,16 +189,7 @@
       bottone.disabled = true;
       etichetta.textContent = 'Un attimo…';
 
-      html2canvas(area, {
-        backgroundColor: '#0b1118',
-        scale: 2,
-        useCORS: true,
-        // Tema scuro + intestazione/footer SOLO nell'immagine condivisa:
-        // si lavora sul clone del DOM, la pagina reale non cambia.
-        onclone: function (docClonato, areaClonata) {
-          vestiScreenshot(docClonato, areaClonata, bottone.dataset.condividiTitolo || 'Pollytico');
-        }
-      }).then(function (canvas) {
+      html2canvas(area, { backgroundColor: '#f6f4ef', scale: 2, useCORS: true }).then(function (canvas) {
         canvas.toBlob(function (blob) {
           if (!blob) { ripristina(); return; }
           var file = new File([blob], 'pollytico.png', { type: 'image/png' });
