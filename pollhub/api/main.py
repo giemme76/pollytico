@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from pollhub.web.routes import router as web_router
 
-from . import admin, auth, parties, pollsters, polls, trends
+from . import admin, auth, deploy_webhook, parties, pollsters, polls, trends
 
 app = FastAPI(title="PollHub Italia API", version="0.1.0")
 
@@ -36,6 +36,7 @@ app.include_router(pollsters.router, prefix="/api", tags=["pollsters"])
 app.include_router(trends.router, prefix="/api", tags=["trends"])
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(admin.router, prefix="/api/admin", tags=["admin"])
+app.include_router(deploy_webhook.router, prefix="/api", tags=["deploy"])
 
 
 @app.get("/health")
