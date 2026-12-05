@@ -7,10 +7,12 @@ from datetime import date
 import pytest
 
 from pollhub.crawler.registro_ufficiale_client import Dettaglio, RegistroError, RigaElenco
+from pollhub.models.crawler_run import CrawlerRun
 from pollhub.models.party import Party
 from pollhub.models.poll import Poll, PollResult
 from pollhub.models.pollster import Pollster
-from pollhub.services.importa_registro import importa_dal_registro
+from pollhub.scheduler import jobs
+from pollhub.services.importa_registro import data_di_partenza, importa_dal_registro
 
 OK = """Domanda:
 Intenzioni di voto
@@ -112,3 +114,21 @@ def test_non_duplica_un_inserimento_manuale_vicino(db_session, partiti):
                         data_pubblicazione=date(2026, 11, 30), inserito_da="manuale", stato="attivo"))
     db_session.commit()
     assert _esiti(_importa(db_session, [(_riga(date(2026, 12, 1)), OK, "Italia")])) == ["vicino_a_manuale"]
+
+
+@pytest.mark.parametrize("oggi, attesa", [
+    (date(2026, 12, 5), date(2026, 11, 21)),  # ultimi 14 giorni
+    (date(2026, 11, 15), date(2026, 11, 11)),  # mai prima dell'inizio della raccolta
+])
+def test_data_di_partenza(oggi, attesa):
+    assert data_di_partenza(oggi) == attesa
+
+
+def test_il_job_orario_non_legge_piu_il_mirror(db_session, monkeypatch):
+    def vietato(*a, **k):
+        raise AssertionError("il mirror non va piu' letto")
+
+    monkeypatch.setattr(jobs, "SessionLocal", lambda: db_session)
+    monkeypatch.setattr(jobs, "_fetch_csv_registro_nazionale", vietato)
+    jobs.job_controlla_nuovi_sondaggi()
+    assert db_session.query(CrawlerRun).filter(CrawlerRun.tipo_job == "registro_nazionale").count() == 0

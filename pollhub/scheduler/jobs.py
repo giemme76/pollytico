@@ -339,15 +339,6 @@ def backfill_indecisi_affluenza(db: Session) -> int:
     return n_aggiornati
 
 
-# Finestra usata da job_controlla_nuovi_sondaggi per il registro
-# nazionale: quel job gira spesso (ogni ora), quindi non serve
-# rileggere anni di CSV ad ogni esecuzione — un margine di 60 giorni è
-# ampiamente sufficiente a coprire anche uno scheduler fermo per un
-# po', mentre il backfill completo resta compito dello script separato
-# scripts/seed_registro_nazionale.py.
-FINESTRA_GIORNI_REGISTRO_NAZIONALE = 60
-
-
 def job_controlla_nuovi_sondaggi() -> int:
     """Esegue tutti i crawler attivi e importa i nuovi sondaggi trovati.
 
@@ -356,10 +347,9 @@ def job_controlla_nuovi_sondaggi() -> int:
     su (pollster_id, data_rilevazione, committente) e persiste i
     sondaggi nuovi. Registra una run per-istituto in crawler_runs.
 
-    In coda, importa anche il registro nazionale dei sondaggi (vedi
-    pollhub/crawler/registro_nazionale_sondaggi.py): a differenza degli
-    altri crawler copre tutti gli istituti con un'unica esecuzione, non
-    associata a un pollster specifico (CrawlerRun.pollster_id=None).
+    Il registro nazionale NON passa da qui: lo importa
+    scripts/importa_registro.py direttamente dal sito ufficiale (l'import
+    dal mirror e' spento per non creare doppioni).
 
     Restituisce il totale di sondaggi nuovi importati su tutti gli istituti.
     """
@@ -388,21 +378,6 @@ def job_controlla_nuovi_sondaggi() -> int:
                 db.rollback()
                 _chiudi_run(db, run, stato="errore", messaggio=str(exc))
                 logger.exception("Crawler %s fallito", pollster.slug)
-
-        run_registro = _apri_run(db, "registro_nazionale", pollster_id=None)
-        try:
-            soglia = date.today() - timedelta(days=FINESTRA_GIORNI_REGISTRO_NAZIONALE)
-            n_nuovi, n_scartati, alias_sconosciuti = importa_registro_nazionale(db, piu_recente_di=soglia)
-            totale_nuovi += n_nuovi
-            messaggio = f"{n_nuovi} importati, {n_scartati} scartati per formato"
-            if alias_sconosciuti:
-                messaggio += ". Alias non riconosciuti: " + ", ".join(sorted(alias_sconosciuti))
-            _chiudi_run(db, run_registro, stato="ok", messaggio=messaggio, n=n_nuovi)
-            logger.info("Registro nazionale: %s", messaggio)
-        except Exception as exc:  # noqa: BLE001 - non deve bloccare gli altri crawler già eseguiti sopra
-            db.rollback()
-            _chiudi_run(db, run_registro, stato="errore", messaggio=str(exc))
-            logger.exception("Import registro nazionale fallito")
 
         return totale_nuovi
     finally:

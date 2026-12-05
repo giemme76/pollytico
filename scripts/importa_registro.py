@@ -6,6 +6,9 @@ Uso (dalla directory dell'app, con il virtualenv attivo):
     python scripts/importa_registro.py              # PROVA: non scrive
     python scripts/importa_registro.py --scrivi     # inserisce nel database
 
+Legge gli ultimi 14 giorni (--dal per andare piu' indietro). Da cron, una
+volta al giorno, con --scrivi.
+
 Dopo la scrittura ricalcola le medie di oggi. Rieseguibile senza duplicati.
 """
 
@@ -26,15 +29,12 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 from pollhub.crawler.registro_ufficiale_client import RegistroClient  # noqa: E402
 from pollhub.db.session import SessionLocal  # noqa: E402
 from pollhub.scheduler.jobs import job_ricalcola_aggregati  # noqa: E402
-from pollhub.services.importa_registro import importa_dal_registro  # noqa: E402
-
-# L'ultimo sondaggio arrivato dal mirror e' del 10/11/2026.
-DAL_PREDEFINITO = date(2026, 11, 11)
-
+from pollhub.services.importa_registro import data_di_partenza, importa_dal_registro  # noqa: E402
 
 def main() -> int:
     p = argparse.ArgumentParser(description="Importa i sondaggi OK dal registro ufficiale.")
-    p.add_argument("--dal", type=date.fromisoformat, default=DAL_PREDEFINITO, help="AAAA-MM-GG")
+    p.add_argument("--dal", type=date.fromisoformat, default=data_di_partenza(date.today()),
+                   help="AAAA-MM-GG (predefinito: ultimi 14 giorni)")
     p.add_argument("--scrivi", action="store_true", help="inserisce davvero (senza, e' una prova)")
     args = p.parse_args()
 

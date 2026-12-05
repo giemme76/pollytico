@@ -29,6 +29,12 @@ FONTE = "Registro nazionale dei sondaggi (L. 28/2000)"
 INSERITO_DA = "registro_ufficiale"
 GIORNI_DOPPIONE = 7  # stessi valori dello stesso istituto entro N giorni
 GIORNI_MANUALE = 3  # un inserimento a mano cosi' vicino va guardato
+INIZIO_RACCOLTA = date(2026, 11, 11)  # il mirror arrivava al 10/11/2026
+GIORNI_FINESTRA = 14  # quanto indietro rileggere a ogni esecuzione
+
+
+def data_di_partenza(oggi: date) -> date:
+    return max(INIZIO_RACCOLTA, oggi - timedelta(days=GIORNI_FINESTRA))
 
 
 @dataclass

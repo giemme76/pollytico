@@ -33,6 +33,9 @@ passenger_wsgi.py      # adapter ASGI->WSGI per il deploy su cPanel/Passenger
   e viene segnalato nel log della run, mai indovinato automaticamente.
 - **Job orario** (`job_controlla_nuovi_sondaggi`): esegue i crawler attivi, normalizza,
   deduplica su (istituto, data rilevazione, committente), persiste solo i sondaggi nuovi.
+- **Registro nazionale** (`scripts/importa_registro.py --scrivi`, cron giornaliero): legge
+  gli ultimi 14 giorni dal sito ufficiale e inserisce solo i sondaggi che superano tutti i
+  controlli del parser a regole. L'import dal mirror non fa più parte del job orario.
 - **Job notturno** (`job_ricalcola_aggregati`): media, media pesata (decadimento
   esponenziale sulla recency, non a gradini) e trend 7/30/90 giorni per ogni partito.
 - **Job settimanale** (`job_ricalcola_affidabilita`): confronta l'ultimo sondaggio di ogni
