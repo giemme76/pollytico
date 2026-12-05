@@ -28,20 +28,50 @@ ELENCO = """
 </table></form>
 """
 
-DETTAGLIO = """
-<table>
-<tr><td>Titolo del sondaggio</td><td>Sul caso De Gennaro e intenzioni di voto</td></tr>
-<tr><td>Soggetto che ha realizzato il sondaggio</td><td>Only Numbers</td></tr>
-<tr><td>Soggetto committente</td><td>RTI-Reti Televisive Italiane S.p.A.</td></tr>
-<tr><td>Soggetto acquirente</td><td>RTI</td></tr>
-<tr><td>Data o periodo in cui è stato realizzato il sondaggio - Da</td><td>25/11/2026</td></tr>
-<tr><td>Data o periodo in cui è stato realizzato il sondaggio - A</td><td>26/11/2026</td></tr>
-<tr><td>Mezzo(i) di comunicazione di massa sul quale(i) è stato pubblicato</td><td>Televisione</td></tr>
-<tr><td>Data di pubblicazione o diffusione</td><td>27/11/2026</td></tr>
-<tr><td>Estensione territoriale del sondaggio</td><td>Nazionale (totale Italia)</td></tr>
-<tr><td>Rappresentatività del campione, inclusa l'indicazione del margine d'errore</td><td>+/- 3.5%</td></tr>
-</table>
-"""
+def _campo(chiave: str, etichetta: str, valore: str) -> str:
+    base = "ctl00_Contenuto_ucGestioneSondaggio_ucDatiSondaggioReadOnly_"
+    return (
+        f'<td><span id="{base}lbl{chiave}" class="label100pRO">{etichetta}</span>'
+        f'<p id="{base}{chiave}" class="LabelRO">{valore}</p></td>'
+    )
+
+
+# Struttura reale della pagina di dettaglio (osservata il 5/12/2026): ogni
+# cella ha etichetta (span) e valore (p); le due celle di una riga sono
+# due campi diversi.
+DETTAGLIO = "<table>" + "".join(
+    f"<tr>{_campo(*sinistra)}{_campo(*destra)}</tr>"
+    for sinistra, destra in [
+        (
+            ("Titolo", "Titolo del sondaggio", "intenzioni di voto"),
+            ("Realizzatore", "Soggetto che ha realizzato il sondaggio", "SWG S.p.A."),
+        ),
+        (
+            ("Committente", "Soggetto committente", "La7"),
+            ("Acquirente", "Soggetto acquirente", "La7"),
+        ),
+        (
+            ("DataRealizzazioneDa", "Data o periodo in cui è stato realizzato il sondaggio - Da", "25/11/2026"),
+            ("DataRealizzazioneA", "Data o periodo in cui è stato realizzato il sondaggio - A", "30/11/2026"),
+        ),
+        (
+            ("Mezzo_Comunic_massa", "Mezzo(i) di comunicazione di massa sul quale(i) è stato pubblicato", "La7"),
+            ("Data_Pubblicazione", "Data di pubblicazione o diffusione", "30/11/2026"),
+        ),
+        (
+            ("Popolazione_Riferimento", "Popolazione di riferimento", "italiana maggiorenne"),
+            ("Estensione_Territoriale", "Estensione territoriale del sondaggio", "Italia"),
+        ),
+        (
+            ("Metodo_Campionamento", "Metodo di campionamento, inclusa l'indicazione", "stratificato"),
+            ("Campione_Intervistati", "Consistenza numerica del campione di intervistati", "1200 intervistati"),
+        ),
+        (
+            ("Rappresentativa_Campione", "Rappresentatività del campione, inclusa l'indicazione del margine", "+/- 2.8%"),
+            ("Metodo_Raccolta_Informazioni", "Metodo raccolta delle informazioni", "CAWI"),
+        ),
+    ]
+) + "</table>"
 
 
 def test_righe_elenco_ignora_righe_senza_data_valida():
@@ -58,15 +88,23 @@ def test_paginazione():
     assert paginazione_da_html("<p>niente</p>") is None
 
 
-def test_meta_dettaglio_con_etichette_lunghe():
-    meta = meta_da_html(DETTAGLIO)
-    assert meta["titolo"].startswith("Sul caso De Gennaro")
-    assert meta["realizzatore"] == "Only Numbers"
-    assert meta["committente"] == "RTI-Reti Televisive Italiane S.p.A."
-    assert meta["data_da"] == "25/11/2026" and meta["data_a"] == "26/11/2026"
-    assert meta["data_pubblicazione"] == "27/11/2026"
-    assert meta["estensione"] == "Nazionale (totale Italia)"
-    assert meta["margine_errore"] == "+/- 3.5%"
+def test_meta_dettaglio_etichetta_e_valore_nella_stessa_cella():
+    assert meta_da_html(DETTAGLIO) == {
+        "titolo": "intenzioni di voto",
+        "realizzatore": "SWG S.p.A.",
+        "committente": "La7",
+        "acquirente": "La7",
+        "data_da": "25/11/2026",
+        "data_a": "30/11/2026",
+        "mezzo": "La7",
+        "data_pubblicazione": "30/11/2026",
+        "popolazione": "italiana maggiorenne",
+        "estensione": "Italia",
+        "campionamento": "stratificato",
+        "campione": "1200 intervistati",
+        "margine_errore": "+/- 2.8%",
+        "raccolta": "CAWI",
+    }
 
 
 def test_e_nazionale():

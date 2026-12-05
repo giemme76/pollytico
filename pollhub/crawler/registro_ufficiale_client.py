@@ -120,16 +120,18 @@ _CHIAVI_META = [
 
 
 def meta_da_html(html: str) -> dict[str, str]:
-    """Metadati della pagina di dettaglio: tabella a due colonne
-    etichetta/valore (le etichette sono lunghe frasi di legge)."""
+    """Metadati della pagina di dettaglio: ogni cella contiene
+    l'etichetta (<span>, una lunga frase di legge) seguita dal valore
+    (<p>); le due celle di una riga sono campi diversi."""
     soup = BeautifulSoup(html, "html.parser")
     meta: dict[str, str] = {}
-    for tr in soup.select("table tr"):
-        celle = tr.find_all(["td", "th"])
-        if len(celle) != 2:
+    for cella in soup.find_all("td"):
+        span = cella.find("span", recursive=False)
+        p = cella.find("p", recursive=False)
+        if span is None or p is None:
             continue
-        etichetta = re.sub(r"\s+", " ", celle[0].get_text(" ", strip=True)).lower()
-        valore = re.sub(r"\s+", " ", celle[1].get_text(" ", strip=True))
+        etichetta = re.sub(r"\s+", " ", span.get_text(" ", strip=True)).lower()
+        valore = re.sub(r"\s+", " ", p.get_text(" ", strip=True))
         for chiave, pattern in _CHIAVI_META:
             if re.search(pattern, etichetta):
                 meta.setdefault(chiave, valore)
