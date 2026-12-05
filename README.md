@@ -116,3 +116,14 @@ PATCH  /api/admin/polls/{id}/stato   marca duplicato/escluso (admin, editor)
 - Alert personalizzati (sez. 12 del documento requisiti)
 - API pubbliche + rate limiting
 - Calibrare l'esponente della cube law del simulatore su dati elettorali reali
+
+## Fonti dei dati e licenze
+
+- Registro nazionale dei sondaggi politici elettorali (L. 28/2000).
+- Dataset dei sondaggi a cura di
+  [Ruggero Marino Lazzaroni](https://github.com/ruggsea/llm_italian_poll_scraper),
+  licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); i dati sono
+  normalizzati e aggregati da Pollytico.
+- [Supermedia YouTrend/AGI](https://www.youtrend.it/la-supermedia/).
+- Wikipedia, i cui testi sono distribuiti con licenza
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
