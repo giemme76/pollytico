@@ -125,7 +125,9 @@ def test_quarta_forza_e_box_indecisi_affluenza_in_home(client, db_session, fixtu
     assert "66" in r.text
 
 
-def test_footer_ha_solo_il_link_al_repository(client):
+def test_footer_link_a_repository_e_autore(client):
     footer = client.get("/").text.split("<footer", 1)[1].split("</footer>", 1)[0]
-    assert footer.count("href=") == 1
+    assert footer.count("href=") == 3
     assert 'href="https://github.com/giemme76/pollytico"' in footer
+    assert 'href="https://giemme76.com/"' in footer
+    assert 'href="https://www.linkedin.com/company/giemme76/"' in footer
