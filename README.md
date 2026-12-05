@@ -1,124 +1,172 @@
-# PollHub Italia (working title)
+# Pollytico
 
-Piattaforma dati per la raccolta, normalizzazione e aggregazione dei sondaggi politici
-italiani: crawler automatici, medie pesate, trend storici, simulatore elettorale.
+Piattaforma indipendente di raccolta, normalizzazione e aggregazione dei sondaggi politici
+italiani: raccolta automatica, medie pesate, trend storici, affidabilità degli istituti e
+simulatore dei seggi.
 
-Live: [giemme76.com/pollytico](https://giemme76.com/pollytico/)
+Sito: [pollytico.it](https://pollytico.it/)
+
+## Cosa fa
+
+- **Pagine web**: home, sondaggi, partiti, istituti e simulatore (FastAPI + Jinja2,
+  grafici SVG generati lato server).
+- **Medie e trend**: media e media pesata (decadimento esponenziale sulla recency) e trend
+  a 7, 30 e 90 giorni per partito.
+- **Affidabilità degli istituti**: confronto tra l'ultimo sondaggio prima di un'elezione e
+  il risultato reale, con il bias verso una coalizione.
+- **Simulatore elettorale**: riparto dei seggi con la nuova legge ("Stabilicum", usata di
+  default) e con il Rosatellum bis. Le semplificazioni sono dichiarate in
+  [`pollhub/services/simulator.py`](./pollhub/services/simulator.py).
+- **API REST** e area amministrativa con login JWT.
+
+## Come arrivano i dati
+
+### Registro ufficiale dei sondaggi
+
+[`scripts/importa_registro.py`](./scripts/importa_registro.py) legge direttamente
+[sondaggipoliticoelettorali.it](https://www.sondaggipoliticoelettorali.it), una volta al
+giorno, gli ultimi 14 giorni. Nessun LLM: il PDF di ogni sondaggio è letto da un parser a
+regole.
+
+Un sondaggio entra solo se:
+
+- l'estensione territoriale dichiarata è nazionale;
+- sono presenti FdI, PD, M5S, Forza Italia e Lega, ciascun partito una sola volta;
+- la somma delle liste è tra 95 e 105;
+- nessuna riga con un partito noto resta illeggibile.
+
+Gli altri risultano "da controllare" e per ora **non vengono importati**: il registro
+contiene quindi più sondaggi di quelli mostrati. La data usata è quella di inserimento nel
+registro. I duplicati e le ripubblicazioni con gli stessi valori vengono saltati.
+
+```bash
+python scripts/importa_registro.py            # prova: non scrive nulla
+python scripts/importa_registro.py --scrivi   # inserisce e ricalcola le medie
+python scripts/importa_registro.py --dal 2026-11-11
+```
+
+Le richieste al sito sono distanziate: è un servizio pubblico, non va sovraccaricato.
+
+### Altre fonti
+
+- Tabelle di Wikipedia per i singoli istituti e Supermedia YouTrend/AGI, lette dal job
+  `crawler`.
+- Lo storico fino al 10/11/2026 viene dal dataset indicato in
+  [Fonti dei dati e licenze](#fonti-dei-dati-e-licenze). Il suo import automatico è spento.
+- Inserimento manuale: `scripts/aggiungi_sondaggio.py`.
 
 ## Struttura
 
 ```
 pollhub/
-├── crawler/      # un modulo per istituto (swg.py, ipsos.py, ...), conformi a crawler/base.py
-├── services/     # normalizzazione, aggregazione, statistiche, simulatore, affidabilità, commenti AI
-├── api/          # router FastAPI (REST, sez. 8 del documento requisiti) + autenticazione
-├── web/          # pagine HTML (Jinja2, design editoriale proprietario, SVG a mano), sostituibile da React in futuro
-├── scheduler/    # job schedulati (orario/notturno/settimanale)
-├── models/       # modelli SQLAlchemy (rispecchiano schema.sql)
-└── db/           # sessione DB
+├── crawler/     # fonti: registro ufficiale (client + parser), Wikipedia, Supermedia
+├── services/    # importazione, aggregazione, simulatore, affidabilità, commenti
+├── api/         # router REST, autenticazione, webhook di deploy
+├── web/         # pagine HTML
+├── scheduler/   # job (nuovi sondaggi, aggregati, affidabilità)
+├── models/      # modelli SQLAlchemy
+└── db/          # sessione DB
 
-scripts/run_job.py   # CLI per lanciare un job da cron (usato in produzione su hosting condiviso)
-schema.sql            # schema MySQL 8 completo (tabelle, indici, FK, seed partiti/coalizioni/alias)
-passenger_wsgi.py      # adapter ASGI->WSGI per il deploy su cPanel/Passenger
+scripts/             # comandi da terminale e da cron
+tests/               # test pytest
+schema.sql           # schema MySQL 8 con partiti, coalizioni e alias
+passenger_wsgi.py    # adapter per cPanel/Passenger
 ```
 
-## Cosa fa oggi, davvero (non solo scaffolding)
+## Avvio locale
 
-- **Crawler**: SWG, Tecnè, Ipsos, EMG, Euromedia, Quorum, Demopolis, Noto, YouTrend
-  leggono le tabelle di sondaggi italiani mantenute su Wikipedia (fonte più stabile e
-  strutturata rispetto a comunicati stampa/PDF sparsi dei singoli istituti), tramite un
-  parser condiviso (`crawler/wikipedia_source.py`).
-- **Normalizzazione**: ogni nome partito grezzo viene mappato a una sigla univoca tramite
-  `party_aliases`; un alias sconosciuto blocca SOLO quel risultato (non l'intero sondaggio)
-  e viene segnalato nel log della run, mai indovinato automaticamente.
-- **Job orario** (`job_controlla_nuovi_sondaggi`): esegue i crawler attivi, normalizza,
-  deduplica su (istituto, data rilevazione, committente), persiste solo i sondaggi nuovi.
-- **Registro nazionale** (`scripts/importa_registro.py --scrivi`, cron giornaliero): legge
-  gli ultimi 14 giorni dal sito ufficiale e inserisce solo i sondaggi che superano tutti i
-  controlli del parser a regole. L'import dal mirror non fa più parte del job orario.
-- **Job notturno** (`job_ricalcola_aggregati`): media, media pesata (decadimento
-  esponenziale sulla recency, non a gradini) e trend 7/30/90 giorni per ogni partito.
-- **Job settimanale** (`job_ricalcola_affidabilita`): confronta l'ultimo sondaggio di ogni
-  istituto prima di ogni elezione con il risultato reale, ne deriva affidabilità e bias
-  (direzionale: verso quale coalizione l'istituto tende a sbagliare).
-- **Simulatore elettorale**: allocazione seggi reale per il Rosatellum bis (quota
-  proporzionale con quoziente naturale e maggiori resti + soglie di sbarramento, quota
-  maggioritaria approssimata con cube law), dietro un'interfaccia `ElectoralLaw`
-  sostituibile quando la riforma in discussione in Parlamento diventerà legge.
-- **Autenticazione admin**: login JWT, ruoli `admin`/`editor`, endpoint di gestione
-  sondaggi protetti per ruolo.
-- **Dashboard Home**: layout editoriale mobile-first (serif + sans, sfondo `#f6f4ef`,
-  card 480px), media nazionale per coalizione con delta vs 30gg, grafico di andamento
-  a SVG disegnato a mano (coordinate calcolate lato Python, non Chart.js), composizione
-  coalizioni, affidabilità istituti, ultimi sondaggi — toggle 30/90/180gg via query
-  string (`?range=`), gestisce esplicitamente lo stato "nessun dato ancora" invece di
-  andare in errore.
-
-## Avvio locale (Docker)
+### Con Docker
 
 ```bash
-cp .env.example .env
+cp .env.example .env              # imposta SECRET_KEY
 docker compose up --build
 ```
 
-L'API sarà disponibile su `http://localhost:8000`, la documentazione OpenAPI su `/docs`,
-la dashboard su `/`.
+Sito su `http://localhost:8000`, documentazione delle API su `/docs`. Il database parte
+con `schema.sql` (partiti, coalizioni, alias) ma senza sondaggi. Per importarli:
 
-## Deploy su hosting condiviso (cPanel, senza root/Docker)
+```bash
+docker compose exec app python scripts/importa_registro.py --scrivi
+```
 
-Vedi [`DEPLOY_CPANEL.md`](./DEPLOY_CPANEL.md) per la procedura completa: database via
-phpMyAdmin, Setup Python App/Passenger con `passenger_wsgi.py`, Cron Job al posto di uno
-scheduler in-process (che su hosting condiviso rischia di non girare mai con regolarità).
+`DATABASE_URL` è impostata da `docker-compose.yml` e prevale su quella in `.env`.
+`schema.sql` viene caricato solo alla prima creazione del database: per ripartire da zero,
+`docker compose down -v` (cancella i dati locali).
+
+### Senza Docker
+
+Servono Python 3.10 o 3.11 e MySQL 8.
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt
+pytest                                   # i test usano SQLite in memoria
+
+cp .env.example .env                     # imposta DATABASE_URL e SECRET_KEY
+mysql -u UTENTE -p NOME_DB < schema.sql
+uvicorn pollhub.api.main:app --reload --env-file .env
+```
+
+`SECRET_KEY` va sempre impostata con un valore lungo e casuale: il valore di ripiego nel
+codice è pubblico. Per generarne uno:
+`python -c "import secrets; print(secrets.token_hex(32))"`.
+
+## Produzione (hosting condiviso cPanel)
+
+La procedura è in [`DEPLOY_CPANEL.md`](./DEPLOY_CPANEL.md). Al posto di uno scheduler
+sempre attivo si usano i Cron Job:
+
+| Quando | Comando |
+|---|---|
+| ogni ora | `scripts/run_job.py crawler` |
+| ogni giorno | `scripts/importa_registro.py --scrivi` |
+| ogni notte | `scripts/run_job.py aggregation` |
+| ogni settimana | `scripts/run_job.py reliability` |
+
+Il deploy automatico usa un webhook GitHub firmato (`DEPLOY_WEBHOOK_SECRET`) che esegue
+`scripts/deploy.sh`.
 
 ## API principali
 
 ```
-GET  /                      dashboard home
-GET  /health                healthcheck
+GET  /health                 healthcheck
+GET  /api/polls              elenco sondaggi
+GET  /api/poll/{id}          dettaglio sondaggio
+GET  /api/aggregate          ultimo aggregato per partito
+GET  /api/trend/{sigla}      serie storica di un partito
+GET  /api/pollsters          istituti
+GET  /api/parties            partiti
+POST /api/auth/login         login (email/password -> JWT)
 
-GET  /api/polls             elenco sondaggi
-GET  /api/poll/{id}         dettaglio sondaggio
-GET  /api/aggregate         ultimo aggregato per partito
-GET  /api/trend/{sigla}     serie storica di un partito
-GET  /api/pollsters         istituti
-GET  /api/parties           partiti
-
-POST /api/auth/login        login (email/password -> JWT)
-
-GET    /api/admin/crawler-log        log esecuzioni job (admin, editor)
-DELETE /api/admin/polls/{id}         elimina sondaggio (solo admin)
-PATCH  /api/admin/polls/{id}/stato   marca duplicato/escluso (admin, editor)
+GET    /api/admin/crawler-log         log dei job (admin, editor)
+DELETE /api/admin/polls/{id}          elimina un sondaggio (admin)
+PATCH  /api/admin/polls/{id}/stato    duplicato/escluso (admin, editor)
 ```
 
-## Decisioni architetturali chiave
+## Scelte di progetto
 
-- **Alias partiti**: ogni sondaggio grezzo viene normalizzato tramite `party_aliases`,
-  mai per matching euristico a runtime — un alias sconosciuto blocca l'import di quel
-  singolo risultato e va risolto dall'area admin, per evitare dati sporchi silenziosi.
-- **raw_payload**: ogni `poll` conserva il payload grezzo del crawler in una colonna JSON,
-  per poter ricostruire in caso di bug nella normalizzazione senza ri-scrappare la fonte.
-- **Peso del sondaggio**: decadimento esponenziale continuo sulla recency (non a gradini),
-  vedi `services/aggregation.py`.
-- **Bias dell'istituto**: non l'errore medio semplice (che tende a cancellarsi), ma la
-  differenza tra l'errore medio sui partiti di centrodestra e quello sui partiti di
-  centrosinistra — vedi `services/reliability.py`.
-- **Legge elettorale**: isolata dietro l'interfaccia `ElectoralLaw` in `services/simulator.py`,
-  sostituibile quando la riforma in corso diventerà legge, senza toccare il resto del
-  simulatore. Le semplificazioni rispetto alla legge reale sono dichiarate esplicitamente
-  nel docstring della classe.
-- **Commenti AI**: generati da template Python con variabili già calcolate, non da sintesi
-  libera di un LLM sui numeri grezzi (vedi `services/ai_summary.py`) — evita che un LLM
-  presenti come trend reale un errore di arrotondamento.
-- **Scheduler in produzione**: su hosting condiviso APScheduler in-process è sostituito da
-  Cron Job + `scripts/run_job.py`, perché Passenger può terminare processi idle in
-  qualsiasi momento.
+- **Meglio un buco che un numero sbagliato**: nel registro, ciò che non supera i controlli
+  resta fuori.
+- **Alias dei partiti**: le fonti diverse dal registro passano da `party_aliases`; il parser
+  del registro riconosce i partiti con un elenco di pattern.
+- **Commenti automatici** generati da template su numeri già calcolati, non da un LLM.
 
-## Roadmap / prossimi passi
+## Limiti noti e prossimi passi
 
-- Popolare il resto delle pagine web (partito, istituto, sondaggio) sul modello della home
-- Alert personalizzati (sez. 12 del documento requisiti)
-- API pubbliche + rate limiting
-- Calibrare l'esponente della cube law del simulatore su dati elettorali reali
+- Recuperare i sondaggi "da controllare" gestendo i formati non ancora letti.
+- Avvisi se l'importazione fallisce o non arrivano sondaggi da 7 giorni.
+
+## Licenza
+
+Copyright (C) 2026 Giemme76
+
+Il codice è distribuito con licenza
+[GNU Affero General Public License, solo versione 3](./LICENSE) (`AGPL-3.0-only`), senza
+alcuna garanzia. Chi modifica il programma e lo offre come servizio in rete deve mettere a
+disposizione degli utenti anche il codice modificato.
+
+La licenza riguarda il codice, **non i dati**: per quelli valgono le condizioni delle
+rispettive fonti.
 
 ## Fonti dei dati e licenze
 
@@ -130,3 +178,8 @@ PATCH  /api/admin/polls/{id}/stato   marca duplicato/escluso (admin, editor)
 - [Supermedia YouTrend/AGI](https://www.youtrend.it/la-supermedia/).
 - Wikipedia, i cui testi sono distribuiti con licenza
   [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+---
+
+Realizzato da [Giemme76](https://giemme76.com/)
+([LinkedIn](https://www.linkedin.com/company/giemme76/)).
