@@ -1,16 +1,10 @@
 """Query dedicate alla dashboard Home (sez. 7 del documento requisiti):
-media nazionale per coalizione, andamento storico, composizione,
+media nazionale per coalizione, torta dei primi partiti, composizione,
 affidabilità istituti, ultimi sondaggi. Separate dalle route web per
 essere testabili senza dover passare da Jinja2/FastAPI.
 
-Il layout di riferimento è quello di "Pollytico Dashboard.dc.html"
-(mockup fornito dall'utente): la dashboard ragiona a livello di
-COALIZIONE (non di singolo partito) sia per le card di riepilogo sia
-per il grafico di andamento, con il dettaglio per singolo sondaggio
-mostrato solo nella lista "Ultimi sondaggi". Il grafico è un SVG
-disegnato a mano (non Chart.js): la matematica delle coordinate è
-la stessa del mockup, replicata qui lato Python invece che in JS,
-perché il rendering è server-side (Jinja2).
+La torta è un SVG calcolato lato Python, perché il rendering è
+server-side (Jinja2).
 """
 
 from __future__ import annotations
@@ -42,11 +36,11 @@ GIORNI_RANGE_DEFAULT = 30
 _COLORE_RANGE_ATTIVO_SFONDO = "#1a1a1a"
 _COLORE_RANGE_ATTIVO_TESTO = "#f6f4ef"
 _COLORE_RANGE_INATTIVO = "#6b6a63"
-# Coordinate dell'area del grafico SVG: identiche al mockup
-# (viewBox 0 0 480 300, area utile chartX0..chartX1 / chartY0..chartY1).
-_CHART_X0, _CHART_X1 = 0.0, 400.0
-_CHART_Y0, _CHART_Y1 = 16.0, 260.0
-_PUNTI_GRAFICO_MAX = 13  # come nel mockup: 13 punti campionati su 180gg
+# Torta "Primi 4 partiti": cerchio di raggio 100 centrato nell'origine
+# (viewBox -100 -100 200 200 in home.html).
+_RAGGIO_TORTA = 100.0
+_PARTITI_IN_TORTA = 4
+_COLORE_ALTRI = "#b8b6ad"
 
 
 @dataclass
@@ -67,39 +61,11 @@ class CoalizioneRiepilogo:
 
 
 @dataclass
-class PercorsoCoalizione:
-    """Solo la geometria della linea: nome/valore di ciascuna coalizione
-    sono mostrati in una legenda HTML sopra il grafico (vedi
-    home.html), non come testo dentro l'SVG. In precedenza il nome e il
-    valore venivano scritti come <text> accanto all'ultimo punto della
-    linea, posizionati con coordinate calcolate a mano: tre bug diversi
-    (etichette sovrapposte tra loro con valori vicini, l'etichetta più a
-    sinistra dell'asse X tagliata dal bordo del viewBox, ed etichette
-    che finivano fuori posto per via dello scarto tra la scala del
-    viewBox SVG e la larghezza CSS effettiva su mobile — quest'ultimo
-    mai completamente diagnosticabile senza ispezionare il DOM live)
-    hanno reso quell'approccio troppo fragile. Una legenda HTML normale
-    non ha nessuno di questi problemi: il browser la dispone da solo."""
-
+class FettaTorta:
     nome: str
     colore: str
-    d: str
-    ultimo_x: str
-    ultimo_y: str
-
-
-@dataclass
-class LineaGriglia:
-    y: str
-    etichetta_y: str
-    etichetta: str
-
-
-@dataclass
-class EtichettaX:
-    pos: str
-    etichetta: str
-    ancora: str = "middle"
+    valore: str  # già formattato "30.0"
+    d: str  # path SVG della fetta
 
 
 @dataclass
@@ -156,17 +122,10 @@ class DatiDashboard:
     # attive, ma le prime 4 forze politiche in assoluto (coalizioni +
     # liste indipendenti come Azione, Italia Viva, Futuro Nazionale,
     # unite nello stesso ordinamento) — a differenza di `coalizioni`,
-    # che resta "solo coalizioni" perché serve anche alla legenda/colori
-    # del grafico Andamento, volutamente non toccato in questo cambio.
+    # che resta "solo coalizioni" perché alimenta "Coalizioni e liste
+    # principali".
     forze_principali: list[CoalizioneRiepilogo] = field(default_factory=list)
-    percorsi: list[PercorsoCoalizione] = field(default_factory=list)
-    linee_griglia: list[LineaGriglia] = field(default_factory=list)
-    etichette_x: list[EtichettaX] = field(default_factory=list)
-    # True quando ci sono coalizioni con un valore attuale (le card in
-    # alto restano popolate) ma meno di _PUNTI_MINIMI_PER_LINEA giorni di
-    # storico nella finestra selezionata: il grafico "Andamento" mostra
-    # un messaggio invece di pallini isolati senza alcuna linea.
-    andamento_insufficiente: bool = False
+    torta: list[FettaTorta] = field(default_factory=list)
     composizione: list[RigaComposizione] = field(default_factory=list)
     affidabilita: list[RigaAffidabilita] = field(default_factory=list)
     sondaggi: list[SondaggioCard] = field(default_factory=list)
@@ -199,7 +158,7 @@ def _punti_per_partito_finestra(
     invece di leggere da `aggregate` un unico valore già calcolato su
     TUTTA la storia con decadimento continuo (che rendeva il selettore
     30/90/180gg ininfluente sui numeri delle card — cambiava solo il
-    grafico "Andamento" e il conteggio sondaggi)."""
+    conteggio sondaggi)."""
     inizio = fine - timedelta(days=giorni)
     righe = (
         db.query(
@@ -377,9 +336,7 @@ def _top_forze_politiche(
     riepilogo in cima alla home: unisce coalizioni (sommate) e liste
     indipendenti (Azione, Italia Viva, Futuro Nazionale, ...) nello
     stesso ordinamento per valore, invece di mostrare solo le
-    coalizioni attive come faceva `_coalizioni_riepilogo` — quella
-    resta com'è perché usata anche per i colori/legenda del grafico
-    Andamento, volutamente non toccato qui."""
+    coalizioni attive come fa `_coalizioni_riepilogo`."""
     totali_oggi = _totale_coalizioni_finestra(db, ultima_data, giorni_range)
     totali_precedenti = _totale_coalizioni_finestra(
         db, ultima_data - timedelta(days=giorni_range), giorni_range
@@ -451,162 +408,64 @@ def _ultimo_indecisi_affluenza(db: Session) -> tuple[float | None, float | None,
     )
 
 
-def _serie_giornaliera_coalizioni(
-    db: Session, ultima_data: date, giorni: int
-) -> dict[str, list[tuple[date, float]]]:
-    soglia = ultima_data - timedelta(days=giorni)
-    righe = (
-        db.query(Aggregate.data, Aggregate.media_pesata, Coalition.nome)
-        .join(Party, Aggregate.party_id == Party.id)
-        .join(Coalition, Party.coalizione_id == Coalition.id)
-        .filter(Aggregate.data >= soglia)
-        .filter(Aggregate.data <= ultima_data)
-        .filter(Party.attivo.is_(True))
-        .filter(Coalition.attivo.is_(True))
-        .order_by(Aggregate.data.asc())
-        .all()
-    )
-
-    per_giorno: dict[date, dict[str, float]] = {}
-    for data_riga, media_pesata, nome_coalizione in righe:
-        if media_pesata is None:
-            continue
-        giorno = per_giorno.setdefault(data_riga, {})
-        giorno[nome_coalizione] = giorno.get(nome_coalizione, 0.0) + float(media_pesata)
-
-    nomi_coalizioni = sorted({nome for giorno in per_giorno.values() for nome in giorno})
-    serie: dict[str, list[tuple[date, float]]] = {nome: [] for nome in nomi_coalizioni}
-    for data_riga in sorted(per_giorno):
-        for nome in nomi_coalizioni:
-            if nome in per_giorno[data_riga]:
-                serie[nome].append((data_riga, per_giorno[data_riga][nome]))
-    return serie
+def _punto_sul_cerchio(frazione: float) -> str:
+    """Coordinate del punto a `frazione` di giro, partendo da ore 12 in
+    senso orario."""
+    angolo = frazione * 2 * math.pi
+    return f"{_RAGGIO_TORTA * math.sin(angolo):.2f},{-_RAGGIO_TORTA * math.cos(angolo):.2f}"
 
 
-def _sottocampiona(
-    punti: list[tuple[date, float]], k: int = _PUNTI_GRAFICO_MAX
-) -> list[tuple[date, float]]:
-    """Riduce la serie a al massimo k punti equidistanti (primo e
-    ultimo sempre inclusi), come i 13 punti su 180gg del mockup:
-    con dati giornalieri il grafico sarebbe illeggibile."""
-    n = len(punti)
-    if n <= k:
-        return punti
-    indici = sorted({round(i * (n - 1) / (k - 1)) for i in range(k)})
-    return [punti[i] for i in indici]
-
-
-def _x_per_indice(i: int, n: int) -> float:
-    if n <= 1:
-        return _CHART_X0
-    return _CHART_X0 + (i / (n - 1)) * (_CHART_X1 - _CHART_X0)
-
-
-def _y_per_valore(v: float, y_max: float) -> float:
-    return _CHART_Y1 - (v / y_max) * (_CHART_Y1 - _CHART_Y0)
-
-
-def _costruisci_percorso(
-    nome: str, colore: str, punti: list[tuple[date, float]], y_max: float
-) -> PercorsoCoalizione:
-    n = len(punti)
-    coordinate = [(_x_per_indice(i, n), _y_per_valore(v, y_max)) for i, (_, v) in enumerate(punti)]
-    d = " ".join(
-        f"{'M' if i == 0 else 'L'}{x:.1f},{y:.1f}" for i, (x, y) in enumerate(coordinate)
-    )
-    ultimo_x, ultimo_y = coordinate[-1]
-    return PercorsoCoalizione(
-        nome=nome,
-        colore=colore,
-        d=d,
-        ultimo_x=f"{ultimo_x:.1f}",
-        ultimo_y=f"{ultimo_y:.1f}",
+def _path_fetta(inizio: float, fine: float) -> str:
+    r = f"{_RAGGIO_TORTA:.0f}"
+    if fine - inizio >= 0.9999:
+        # Un unico arco da 360° ha inizio = fine e non viene disegnato:
+        # il cerchio intero si fa con due mezzi archi.
+        return f"M0,-{r} A{r},{r} 0 1 1 0,{r} A{r},{r} 0 1 1 0,-{r} Z"
+    arco_grande = 1 if fine - inizio > 0.5 else 0
+    return (
+        f"M0,0 L{_punto_sul_cerchio(inizio)} "
+        f"A{r},{r} 0 {arco_grande} 1 {_punto_sul_cerchio(fine)} Z"
     )
 
 
-def _linee_griglia(y_max: float) -> list[LineaGriglia]:
-    valori = list(range(int(y_max), -1, -10))
-    linee = []
-    for v in valori:
-        y = _y_per_valore(float(v), y_max)
-        linee.append(LineaGriglia(y=f"{y:.1f}", etichetta_y=f"{y - 4:.1f}", etichetta=f"{v}%"))
-    return linee
-
-
-def _etichette_x(punti_campionati: list[tuple[date, float]], ultima_data: date) -> list[EtichettaX]:
-    n = len(punti_campionati)
-    if n == 0:
+def _torta_partiti(db: Session, ultima_data: date, giorni_range: int) -> list[FettaTorta]:
+    """I primi 4 partiti (singoli, non coalizioni) sulla finestra
+    selezionata, più "Altri" = quanto manca a 100. Il resto si calcola
+    per differenza, non sommando gli altri partiti: ogni media è fatta
+    su sondaggi diversi e il totale non fa esattamente 100."""
+    valori = _valori_partiti_finestra(db, ultima_data, giorni_range)
+    partiti = db.query(Party).filter(Party.attivo.is_(True)).all()
+    primi = sorted(
+        (
+            (p.nome, round(valori[p.id], 1), p.colore or "#888888")
+            for p in partiti
+            if valori.get(p.id)
+        ),
+        key=lambda voce: voce[1],
+        reverse=True,
+    )[:_PARTITI_IN_TORTA]
+    if not primi:
         return []
-    if n == 1:
-        indici = [0]
-    else:
-        indici = sorted({round(i * (n - 1) / 4) for i in range(5)})
 
-    etichette = []
-    for pos_indice, i in enumerate(indici):
-        data_punto, _ = punti_campionati[i]
-        x = _x_per_indice(i, n)
-        giorni_fa = (ultima_data - data_punto).days
-        etichetta = "oggi" if giorni_fa == 0 else f"{giorni_fa}gg"
-        # L'etichetta più a sinistra è disegnata a x=0: con l'ancoraggio
-        # "middle" di default, metà del testo finirebbe a x negativa e
-        # verrebbe tagliata dal bordo del viewBox SVG (bug osservato in
-        # produzione). Stesso discorso, specchiato, per quella più a
-        # destra: la si ancora a "end" per tenerla ben dentro il margine
-        # destro invece che a cavallo del bordo del viewBox.
-        if pos_indice == 0:
-            ancora = "start"
-        elif pos_indice == len(indici) - 1:
-            ancora = "end"
-        else:
-            ancora = "middle"
-        etichette.append(EtichettaX(pos=f"{x:.1f}", etichetta=etichetta, ancora=ancora))
-    return etichette
+    voci = list(primi)
+    altri = round(100.0 - sum(valore for _, valore, _ in primi), 1)
+    if altri > 0:
+        voci.append(("Altri", altri, _COLORE_ALTRI))
 
-
-# Sotto questa soglia di giorni con un aggregato valido (media_pesata
-# non NULL) non ha senso disegnare una "linea di andamento": con un
-# solo punto il grafico mostrerebbe pallini isolati senza alcuna linea,
-# che sembra un errore di rendering più che l'assenza di storico. Vedi
-# `andamento_insufficiente` in DatiDashboard.
-_PUNTI_MINIMI_PER_LINEA = 2
-
-
-def _grafico_coalizioni(
-    db: Session, ultima_data: date, giorni_range: int, mappa_colore: dict[str, str]
-) -> tuple[list[PercorsoCoalizione], list[LineaGriglia], list[EtichettaX], bool]:
-    serie = _serie_giornaliera_coalizioni(db, ultima_data, giorni_range)
-    serie_campionata = {nome: _sottocampiona(punti) for nome, punti in serie.items() if punti}
-    if not serie_campionata:
-        return [], [], [], True
-
-    punti_piu_lunghi = max(serie_campionata.values(), key=len)
-    if len(punti_piu_lunghi) < _PUNTI_MINIMI_PER_LINEA:
-        # Tipicamente: l'aggregazione gira da poco (o è girata solo a
-        # mano finora) e in `aggregate` esiste ancora un solo giorno con
-        # media_pesata non NULL nella finestra selezionata. Non è uno
-        # stato di errore: si risolve da solo mano a mano che passano i
-        # giorni e il job schedulato accumula uno storico continuo.
-        return [], [], [], True
-
-    valore_massimo = max(v for punti in serie_campionata.values() for _, v in punti)
-    # Scala verticale dinamica (multipli di 10, con un margine del 15%
-    # sopra il valore massimo osservato) invece del range fisso 0-52
-    # del mockup, che era tarato sui dati di esempio.
-    y_max = max(20.0, math.ceil((valore_massimo * 1.15) / 10.0) * 10.0)
-
-    ordine = sorted(
-        serie_campionata.items(), key=lambda kv: kv[1][-1][1], reverse=True
-    )
-    percorsi = [
-        _costruisci_percorso(nome, mappa_colore.get(nome, "#888888"), punti, y_max)
-        for nome, punti in ordine
-    ]
-
-    linee_griglia = _linee_griglia(y_max)
-    etichette_x = _etichette_x(punti_piu_lunghi, ultima_data)
-
-    return percorsi, linee_griglia, etichette_x, False
+    totale = sum(valore for _, valore, _ in voci)
+    fette = []
+    cumulato = 0.0
+    for nome, valore, colore in voci:
+        fette.append(
+            FettaTorta(
+                nome=nome,
+                colore=colore,
+                valore=f"{valore:.1f}",
+                d=_path_fetta(cumulato / totale, (cumulato + valore) / totale),
+            )
+        )
+        cumulato += valore
+    return fette
 
 
 def _affidabilita_istituti(db: Session, limite: int = 5) -> list[RigaAffidabilita]:
@@ -710,7 +569,7 @@ def carica_dashboard(db: Session, giorni_range: int = GIORNI_RANGE_DEFAULT) -> D
         # `aggregate` con media_pesata NULL per ogni partito, es. cron
         # appena impostati o crawler che non trova ancora nulla): in
         # entrambi i casi la pagina deve mostrare lo stato vuoto invece
-        # di sezioni a metà (card coalizioni assenti, grafico assente)
+        # di sezioni a metà (card coalizioni assenti, torta assente)
         # senza spiegazione.
         return DatiDashboard(
             ha_dati=False,
@@ -721,10 +580,6 @@ def carica_dashboard(db: Session, giorni_range: int = GIORNI_RANGE_DEFAULT) -> D
             range_opzioni=range_opzioni,
         )
 
-    mappa_colore = {c.nome: c.colore for c in coalizioni}
-    percorsi, linee_griglia, etichette_x, andamento_insufficiente = _grafico_coalizioni(
-        db, ultima_data, giorni_range, mappa_colore
-    )
     partiti_per_coalizione = _partiti_per_coalizione_finestra(db, ultima_data, giorni_range)
     composizione = [
         RigaComposizione(
@@ -758,10 +613,7 @@ def carica_dashboard(db: Session, giorni_range: int = GIORNI_RANGE_DEFAULT) -> D
         range_opzioni=range_opzioni,
         coalizioni=coalizioni,
         forze_principali=forze_principali,
-        percorsi=percorsi,
-        linee_griglia=linee_griglia,
-        etichette_x=etichette_x,
-        andamento_insufficiente=andamento_insufficiente,
+        torta=_torta_partiti(db, ultima_data, giorni_range),
         composizione=composizione,
         affidabilita=_affidabilita_istituti(db),
         sondaggi=_sondaggi_recenti(db),

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block titolo %}Pollytico — Media nazionale dei sondaggi{% endblock %}
-{% block meta_descrizione %}Media pesata nazionale dei sondaggi politici italiani per coalizione, andamento storico e composizione, aggiornata da tutti gli istituti censiti e dal registro nazionale dei sondaggi.{% endblock %}
+{% block meta_descrizione %}Media pesata nazionale dei sondaggi politici italiani per coalizione, primi partiti e composizione, aggiornata da tutti gli istituti censiti e dal registro nazionale dei sondaggi.{% endblock %}
 {% block header_destra %}{% endblock %}
 
 {% block extra_head %}
@@ -12,13 +12,6 @@
   @media (min-width: 640px) {
     .ptc-coalizioni-grid { grid-template-columns: repeat(4, 1fr); }
   }
-
-  /* Grafico: sempre al 100% del contenitore, a qualunque larghezza
-     (niente più scroll orizzontale su mobile — una larghezza fissa in
-     px lì causava overflow del viewport, vedi cronologia bug di questo
-     componente). L'SVG scala tramite il suo viewBox, il testo al suo
-     interno (font-size in unità del viewBox) si ridimensiona insieme. */
-  .ptc-chart-svg { display: block; width: 100%; height: auto; font-family: 'Inter', sans-serif; }
 
   /* Coalizioni e liste principali + affidabilità istituti: impilate su
      mobile/tablet, affiancate su desktop dove c'è spazio orizzontale. */
@@ -124,50 +117,26 @@
   <p style="margin:6px 2px 0; color:#8a8880; font-size:11px;">pollytico.it</p>
 </div>
 
-{% if dati.percorsi or dati.andamento_insufficiente %}
-<section style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:18px 16px 14px; margin-bottom:22px;">
-  <div style="margin-bottom:14px;">
-    <h2 style="font-family:'Source Serif 4',serif; font-size:16.5px; font-weight:600; margin:0 0 3px;">Andamento, {{ dati.giorni_range }} giorni</h2>
-    <span style="font-size:11.5px; color:#8a8880;">decadimento esponenziale sulla recency</span>
+{% if dati.torta %}
+<section style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:18px 16px; margin-bottom:22px;">
+  <h2 style="font-family:'Source Serif 4',serif; font-size:16.5px; font-weight:600; margin:0 0 3px;">Primi 4 partiti</h2>
+  <p style="margin:0 0 14px; font-size:11.5px; color:#8a8880;">media pesata, ultimi {{ dati.giorni_range }}gg</p>
+  <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:20px 36px;">
+    <svg viewBox="-102 -102 204 204" role="img" aria-label="Torta dei primi 4 partiti, valori in legenda" style="display:block; width:100%; max-width:220px; height:auto;">
+      {% for f in dati.torta %}
+      <path d="{{ f.d }}" fill="{{ f.colore }}" stroke="#fff" stroke-width="2" stroke-linejoin="round"><title>{{ f.nome }}: {{ f.valore }}%</title></path>
+      {% endfor %}
+    </svg>
+    <ul style="list-style:none; margin:0; padding:0; flex:1; min-width:200px; max-width:320px;">
+      {% for f in dati.torta %}
+      <li style="display:flex; align-items:center; gap:8px; padding:5px 0; font-size:13px;">
+        <span style="width:10px; height:10px; border-radius:50%; background:{{ f.colore }}; flex:none;"></span>
+        <span style="font-weight:600; flex:1;">{{ f.nome }}</span>
+        <span style="color:#6b6a63; font-variant-numeric:tabular-nums;">{{ f.valore }}%</span>
+      </li>
+      {% endfor %}
+    </ul>
   </div>
-
-  <!-- Legenda in HTML normale, non dentro l'SVG: coordinate calcolate a
-       mano dentro il grafico (nome/valore accanto all'ultima linea)
-       hanno causato ripetuti problemi di sovrapposizione/ritaglio a
-       seconda della scala di rendering. Un flex-wrap qui si dispone da
-       solo su qualunque larghezza, senza bisogno di alcun calcolo. -->
-  <div style="display:flex; flex-wrap:wrap; gap:10px 16px; margin-bottom:12px;">
-    {% for c in dati.coalizioni %}
-    <div style="display:flex; align-items:baseline; gap:5px; font-size:12.5px;">
-      <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:{{ c.colore }};"></span>
-      <span style="font-weight:600; color:{{ c.colore }};">{{ c.nome }}</span>
-      <span style="color:#6b6a63;">{{ c.valore }}%</span>
-    </div>
-    {% endfor %}
-  </div>
-
-  {% if dati.andamento_insufficiente %}
-  <p style="margin:4px 0 6px; font-size:12.5px; color:#8a8880; line-height:1.5;">
-    Non c'è ancora abbastanza storico per disegnare un andamento in questo periodo:
-    serve almeno qualche giorno di aggregazione. I valori attuali sopra restano corretti.
-  </p>
-  {% else %}
-  <svg viewBox="0 0 480 300" class="ptc-chart-svg">
-    {% for g in dati.linee_griglia %}
-    <line x1="0" x2="400" y1="{{ g.y }}" y2="{{ g.y }}" stroke="rgba(26,26,26,0.08)" stroke-width="1"></line>
-    <text x="0" y="{{ g.etichetta_y }}" font-size="11" fill="#8a8880">{{ g.etichetta }}</text>
-    {% endfor %}
-
-    {% for cp in dati.percorsi %}
-    <path d="{{ cp.d }}" fill="none" stroke="{{ cp.colore }}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path>
-    <circle cx="{{ cp.ultimo_x }}" cy="{{ cp.ultimo_y }}" r="3.5" fill="{{ cp.colore }}"></circle>
-    {% endfor %}
-
-    {% for x in dati.etichette_x %}
-    <text x="{{ x.pos }}" y="294" font-size="11" fill="#8a8880" text-anchor="{{ x.ancora }}">{{ x.etichetta }}</text>
-    {% endfor %}
-  </svg>
-  {% endif %}
 </section>
 {% endif %}
 

@@ -29,9 +29,8 @@ def _popola_serie_crescente(db_session, pollster, partito, giorni_totali=200, pa
         d = OGGI - timedelta(days=i)
         valore = 40.0 + (giorni_totali - i) * 0.02
         crea_sondaggio(db_session, pollster, partito, d, valore)
-        # L'aggregato giornaliero alimenta SOLO il grafico "Andamento"
-        # (rimasto sul vecchio sistema per scelta esplicita), non le
-        # card in alto: qui basta un valore qualsiasi non-NULL perché
+        # L'aggregato giornaliero alimenta SOLO la data di
+        # "ultimo aggiornamento", non le card in alto né la torta: qui basta un valore qualsiasi non-NULL perché
         # `ultima_data` (letta da Aggregate) esista.
         db_session.add(Aggregate(party_id=partito.id, data=d, media_pesata=valore))
     db_session.commit()
@@ -176,7 +175,7 @@ class TestForzePrincipali:
     """Card di riepilogo in cima alla home: devono includere anche la
     prima lista indipendente per valore (es. Azione), non solo le
     coalizioni attive — a differenza di `dati.coalizioni`, che resta
-    solo-coalizioni per non toccare grafico/legenda 'Andamento'."""
+    solo-coalizioni perché alimenta 'Coalizioni e liste principali'."""
 
     def test_lista_indipendente_entra_tra_le_prime_4(self, db_session, fixture_base):
         _popola_serie_crescente(db_session, fixture_base["pollster"], fixture_base["partito"])
@@ -207,7 +206,7 @@ class TestForzePrincipali:
 
     def test_coalizioni_restano_invariate_da_questa_modifica(self, db_session, fixture_base):
         # dati.coalizioni deve continuare a contenere SOLO le coalizioni
-        # attive (usata dal grafico Andamento), anche con liste
+        # attive (usata da 'Coalizioni e liste principali'), anche con liste
         # indipendenti presenti nel DB.
         _popola_serie_crescente(db_session, fixture_base["pollster"], fixture_base["partito"])
         _aggiungi_lista_indipendente(
@@ -254,3 +253,38 @@ class TestIndecisiAffluenza:
         assert dati.indecisi == "17"
         assert dati.affluenza == "66"
         assert dati.data_indecisi_affluenza == "30 Giugno 2026"
+
+
+class TestTortaPrimiPartiti:
+    """Torta in home: i primi 4 partiti (singoli, non coalizioni) del
+    periodo selezionato, piu' una fetta "Altri" che completa il 100%."""
+
+    def _popola(self, db_session, fixture_base, valori):
+        # Il primo valore va al partito in coalizione della fixture:
+        # senza almeno una coalizione la home resta allo stato vuoto.
+        crea_sondaggio(db_session, fixture_base["pollster"], fixture_base["partito"], OGGI, valori[0])
+        for i, valore in enumerate(valori[1:], start=1):
+            _aggiungi_lista_indipendente(
+                db_session, fixture_base["pollster"], f"Lista {i}", f"L{i}", "#123456", valore=valore
+            )
+        db_session.add(Aggregate(party_id=fixture_base["partito"].id, data=OGGI, media_pesata=1.0))
+        db_session.commit()
+
+    def test_primi_quattro_ordinati_piu_altri(self, db_session, fixture_base):
+        self._popola(db_session, fixture_base, [5.0, 30.0, 12.0, 25.0, 8.0, 4.0])
+        fette = carica_dashboard(db_session, giorni_range=30).torta
+        assert [(f.nome, f.valore) for f in fette] == [
+            ("Lista 1", "30.0"), ("Lista 3", "25.0"), ("Lista 2", "12.0"),
+            ("Lista 4", "8.0"), ("Altri", "25.0"),
+        ]
+        assert all(f.d.startswith("M") for f in fette)
+
+    def test_senza_resto_niente_fetta_altri(self, db_session, fixture_base):
+        self._popola(db_session, fixture_base, [40.0, 30.0, 20.0, 10.0])
+        fette = carica_dashboard(db_session, giorni_range=30).torta
+        assert [f.nome for f in fette] == ["Fratelli d'Italia", "Lista 1", "Lista 2", "Lista 3"]
+
+    def test_un_solo_partito_al_cento_per_cento_resta_disegnabile(self, db_session, fixture_base):
+        self._popola(db_session, fixture_base, [100.0])
+        (fetta,) = carica_dashboard(db_session, giorni_range=30).torta
+        assert fetta.d.count("A") == 2  # un arco da 360 gradi in SVG non si vede
