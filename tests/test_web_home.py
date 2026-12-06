@@ -42,7 +42,7 @@ def test_home_con_dati_risponde_200(client, db_session, fixture_base):
     r = client.get("/")
     assert r.status_code == 200
     assert "Centrodestra" in r.text
-    assert "Primi 4 partiti" in r.text
+    assert "Primi 8 partiti" in r.text
     assert "Andamento" not in r.text
 
 

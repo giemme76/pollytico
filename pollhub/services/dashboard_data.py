@@ -36,10 +36,10 @@ GIORNI_RANGE_DEFAULT = 30
 _COLORE_RANGE_ATTIVO_SFONDO = "#1a1a1a"
 _COLORE_RANGE_ATTIVO_TESTO = "#f6f4ef"
 _COLORE_RANGE_INATTIVO = "#6b6a63"
-# Torta "Primi 4 partiti": cerchio di raggio 100 centrato nell'origine
+# Torta "Primi 8 partiti": cerchio di raggio 100 centrato nell'origine
 # (viewBox -100 -100 200 200 in home.html).
 _RAGGIO_TORTA = 100.0
-_PARTITI_IN_TORTA = 4
+_PARTITI_IN_TORTA = 8
 _COLORE_ALTRI = "#b8b6ad"
 
 
@@ -429,7 +429,7 @@ def _path_fetta(inizio: float, fine: float) -> str:
 
 
 def _torta_partiti(db: Session, ultima_data: date, giorni_range: int) -> list[FettaTorta]:
-    """I primi 4 partiti (singoli, non coalizioni) sulla finestra
+    """I primi 8 partiti (singoli, non coalizioni) sulla finestra
     selezionata, più "Altri" = quanto manca a 100. Il resto si calcola
     per differenza, non sommando gli altri partiti: ogni media è fatta
     su sondaggi diversi e il totale non fa esattamente 100."""

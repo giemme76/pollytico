@@ -119,10 +119,10 @@
 
 {% if dati.torta %}
 <section style="background:#fff; border:1px solid rgba(26,26,26,0.1); border-radius:10px; padding:18px 16px; margin-bottom:22px;">
-  <h2 style="font-family:'Source Serif 4',serif; font-size:16.5px; font-weight:600; margin:0 0 3px;">Primi 4 partiti</h2>
+  <h2 style="font-family:'Source Serif 4',serif; font-size:16.5px; font-weight:600; margin:0 0 3px;">Primi 8 partiti</h2>
   <p style="margin:0 0 14px; font-size:11.5px; color:#8a8880;">media pesata, ultimi {{ dati.giorni_range }}gg</p>
   <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:20px 36px;">
-    <svg viewBox="-102 -102 204 204" role="img" aria-label="Torta dei primi 4 partiti, valori in legenda" style="display:block; width:100%; max-width:220px; height:auto;">
+    <svg viewBox="-102 -102 204 204" role="img" aria-label="Torta dei primi 8 partiti, valori in legenda" style="display:block; width:100%; max-width:220px; height:auto;">
       {% for f in dati.torta %}
       <path d="{{ f.d }}" fill="{{ f.colore }}" stroke="#fff" stroke-width="2" stroke-linejoin="round"><title>{{ f.nome }}: {{ f.valore }}%</title></path>
       {% endfor %}

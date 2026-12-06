@@ -256,7 +256,7 @@ class TestIndecisiAffluenza:
 
 
 class TestTortaPrimiPartiti:
-    """Torta in home: i primi 4 partiti (singoli, non coalizioni) del
+    """Torta in home: i primi 8 partiti (singoli, non coalizioni) del
     periodo selezionato, piu' una fetta "Altri" che completa il 100%."""
 
     def _popola(self, db_session, fixture_base, valori):
@@ -272,10 +272,12 @@ class TestTortaPrimiPartiti:
 
     def test_primi_quattro_ordinati_piu_altri(self, db_session, fixture_base):
         self._popola(db_session, fixture_base, [5.0, 30.0, 12.0, 25.0, 8.0, 4.0])
+        # 6 partiti in tutto: tutti dentro, "Altri" è il resto fino a 100
         fette = carica_dashboard(db_session, giorni_range=30).torta
         assert [(f.nome, f.valore) for f in fette] == [
             ("Lista 1", "30.0"), ("Lista 3", "25.0"), ("Lista 2", "12.0"),
-            ("Lista 4", "8.0"), ("Altri", "25.0"),
+            ("Lista 4", "8.0"), ("Fratelli d'Italia", "5.0"), ("Lista 5", "4.0"),
+            ("Altri", "16.0"),
         ]
         assert all(f.d.startswith("M") for f in fette)
 
@@ -283,6 +285,12 @@ class TestTortaPrimiPartiti:
         self._popola(db_session, fixture_base, [40.0, 30.0, 20.0, 10.0])
         fette = carica_dashboard(db_session, giorni_range=30).torta
         assert [f.nome for f in fette] == ["Fratelli d'Italia", "Lista 1", "Lista 2", "Lista 3"]
+
+    def test_al_massimo_otto_partiti(self, db_session, fixture_base):
+        self._popola(db_session, fixture_base, [10.0] + [9.0 - i for i in range(9)])
+        fette = carica_dashboard(db_session, giorni_range=30).torta
+        assert len(fette) == 9 and fette[-1].nome == "Altri"
+        assert fette[-2].nome == "Lista 7"
 
     def test_un_solo_partito_al_cento_per_cento_resta_disegnabile(self, db_session, fixture_base):
         self._popola(db_session, fixture_base, [100.0])
